@@ -437,6 +437,70 @@ const useStore = create((set, get) => ({
     set({
       tableTopDialog: typeof v === "function" ? v(get().tableTopDialog) : v,
     }),
+  cuttingBoardDialog: null,
+  setCuttingBoardDialog: (v) =>
+    set({
+      cuttingBoardDialog:
+        typeof v === "function" ? v(get().cuttingBoardDialog) : v,
+    }),
+  ripCutActive: false,
+  setRipCutActive: (v) =>
+    set({
+      ripCutActive: typeof v === "function" ? v(get().ripCutActive) : v,
+    }),
+  ripCutParams: {
+    ripX: 2.0,
+    ripY: 0.0,
+    angle: 0.0,
+    kerf: 0.125,
+    kerfSide: 'left' // 'left', 'right', or 'centered'
+  },
+  setRipCutParams: (updater) =>
+    set((state) => ({
+      ripCutParams:
+        typeof updater === "function"
+          ? updater(state.ripCutParams)
+          : { ...state.ripCutParams, ...updater },
+    })),
+
+  showEpoxyDialog: false,
+  setShowEpoxyDialog: (v) =>
+    set({
+      showEpoxyDialog: typeof v === "function" ? v(get().showEpoxyDialog) : v,
+    }),
+  epoxyParams: {
+    woodLength: 60,
+    woodWidth: 12,
+    woodThickness: 1.75,
+    tableLength: 60,
+    tableWidth: 30,
+    epoxyColor: "#1a5c8a",
+    woodSpecies: "walnut",
+    imageUrl: null,
+    imageObj: null
+  },
+  setEpoxyParams: (updater) =>
+    set((state) => ({
+      epoxyParams:
+        typeof updater === "function"
+          ? updater(state.epoxyParams)
+          : { ...state.epoxyParams, ...updater },
+    })),
+  epoxyPieces: [],
+  setEpoxyPieces: (v) =>
+    set({
+      epoxyPieces: typeof v === "function" ? v(get().epoxyPieces) : v,
+    }),
+  epoxyTracePoints: [],
+  setEpoxyTracePoints: (v) =>
+    set({
+      epoxyTracePoints: typeof v === "function" ? v(get().epoxyTracePoints) : v,
+    }),
+  epoxyIsClosed: false,
+  setEpoxyIsClosed: (v) =>
+    set({
+      epoxyIsClosed: typeof v === "function" ? v(get().epoxyIsClosed) : v,
+    }),
 
   recentFiles: loadRecentFiles(),
   setRecentFiles: (v) =>

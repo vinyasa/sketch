@@ -15,7 +15,8 @@ import {
   buildShakerDoorHelper,
   buildDrawersHelper,
   buildTableBaseHelper,
-  buildTableTopHelper
+  buildTableTopHelper,
+  buildCuttingBoardHelper
 } from '../../utils/proceduralUpdaters';
 
 export const createAssemblySlice = (set, get) => ({
@@ -584,6 +585,27 @@ export const createAssemblySlice = (set, get) => ({
         showToast('✅ Table top generated. Glue constraints created.');
       }
     }, 50);
+  },
+  // ─── Cutting Board Builder ────────────────────────────────────────────────
+  buildCuttingBoard: cfg => {
+    const { pushHistory, boards, groups, setBoards, setGroups, setSelectedItemIds, addRecordedStep } = get();
+    pushHistory();
+    const res = buildCuttingBoardHelper(cfg, boards, groups);
+    setGroups(res.updatedGroups);
+    setBoards(res.updatedBoards);
+    setSelectedItemIds([res.groupId]);
+
+    if (addRecordedStep) {
+      addRecordedStep(
+        `Click **Builders** in the header drawer.\n` +
+        `Click the **Cutting Board** icon and set the properties:\n` +
+        `*   **Width (X):** \`${cfg.width}"\`\n` +
+        `*   **Depth (Z):** \`${cfg.depth}"\`\n` +
+        `*   **Thickness (Y):** \`${cfg.thickness}"\`\n` +
+        `*   **Strip Width:** \`${cfg.boardWidth}"\`\n` +
+        `Click **Build Cutting Board**.`
+      );
+    }
   },
   manualAddAssembly: () => {
     const {

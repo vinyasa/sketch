@@ -70,7 +70,7 @@ const AppHeader = () => {
             {/* ── CARD 1: Logo & File Menu (Fixed Left) ── */}
             <header className="header-left-card glass-panel">
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <div className="logo">Little Lucey <span>Woodcraft</span></div>
+                    <div className="logo">Lucey<span>Sketch</span></div>
                     <div style={{ fontSize: '0.65rem', color: 'var(--accent-color)', marginTop: '12px', paddingLeft: '2px', opacity: 0.7 }}>{currentFileName || 'Untitled'}</div>
                 </div>
                 <div className="toolbar-menus">

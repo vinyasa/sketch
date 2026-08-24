@@ -87,6 +87,8 @@ const AssemblyInspector = ({ selectedGroup }) => {
             if (state.buildTableBase) state.buildTableBase(cfg);
         } else if (meta.builder === 'table-top') {
             if (state.buildTableTop) state.buildTableTop(cfg);
+        } else if (meta.builder === 'cutting-board') {
+            if (state.buildCuttingBoard) state.buildCuttingBoard(cfg);
         }
     };
 

@@ -18,6 +18,7 @@ import { MeasureSnapPreview } from './MeasureSnapPreview';
 import { MeasureDragHandler } from './MeasureDragHandler';
 import BuilderPreviewRenderer from './BuilderPreviewRenderer';
 import { MiterCutVisualizer } from './MiterCutVisualizer';
+import RipCutVisualizer from './RipCutVisualizer';
 
 // ── Custom Pivot Snapping Preview ───────────────────────────────────────────
 function PivotSnapPreview() {
@@ -107,6 +108,10 @@ export default function Viewport3D() {
         }
         if (state.definePlaneActive) {
           state.setDefinePlaneActive(false);
+          acted = true;
+        }
+        if (state.ripCutActive) {
+          state.setRipCutActive(false);
           acted = true;
         }
         if (acted) e.preventDefault();
@@ -218,6 +223,7 @@ export default function Viewport3D() {
         <MeasureSnapPreview boards={boards} measureMode={measureMode} />
         <PivotSnapPreview />
         <MiterCutVisualizer />
+        <RipCutVisualizer />
         <BuilderPreviewRenderer />
       </Canvas>
     </div>

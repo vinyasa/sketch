@@ -21,6 +21,7 @@ const CSGGeometry = ({ b }) => {
     size: b.size,
     taper: b.taper,
     cylinder: b.cylinder,
+    polygon: b.polygon,
     operations: b.operations,
   });
 
@@ -28,7 +29,22 @@ const CSGGeometry = ({ b }) => {
     const MAX_TRIS = 250000; // Safety limit — real hangs happen at millions, 250K is fine for modern GPUs
     let baseGeo;
     try {
-      if (b.shape === 'taper') {
+      if (b.shape === 'polygon' && b.polygon && b.polygon.length >= 3) {
+        const shape = new THREE.Shape();
+        shape.moveTo(b.polygon[0][0], b.polygon[0][1]);
+        for (let i = 1; i < b.polygon.length; i++) {
+          shape.lineTo(b.polygon[i][0], b.polygon[i][1]);
+        }
+        shape.closePath();
+
+        const extrudeSettings = {
+          depth: b.size[1],
+          bevelEnabled: false
+        };
+        baseGeo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+        baseGeo.rotateX(-Math.PI / 2);
+        baseGeo.translate(0, -b.size[1] / 2, 0);
+      } else if (b.shape === 'taper') {
         const { angleLeft, angleRight, angleFront, angleBack } = normalizeTaper(b.taper);
         baseGeo = buildTaperGeometry(b.size[0], b.size[1], b.size[2], angleLeft, angleRight, angleFront, angleBack);
       } else if (b.shape === 'cylinder') {

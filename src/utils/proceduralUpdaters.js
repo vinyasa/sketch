@@ -15,6 +15,7 @@ import { generateShakerDoor } from './generators/shakerDoorGenerator';
 import { generateDrawers } from './generators/drawerGenerator';
 import { generateTableBase } from './generators/tableBaseGenerator';
 import { generateTableTop } from './generators/tableTopGenerator';
+import { generateCuttingBoard } from './generators/cuttingBoardGenerator';
 
 const mergeTransientProperties = (oldBoards, newBoards) => {
   const oldMap = new Map(oldBoards.map(b => [b.id, b]));
@@ -599,3 +600,55 @@ export const buildTableTopHelper = (cfg, boards, groups, constraints, defaultMat
     baseGroupId
   };
 };
+
+export const buildCuttingBoardHelper = (cfg, boards, groups) => {
+  const {
+    groupId,
+    savedParams,
+    newBoards,
+    isEditing
+  } = generateCuttingBoard(cfg, boards, groups);
+
+  const updatedGroups = { ...groups };
+  if (isEditing) {
+    updatedGroups[groupId] = {
+      ...groups[groupId],
+      meta: {
+        builder: 'cutting-board',
+        params: savedParams
+      }
+    };
+  } else {
+    updatedGroups[groupId] = {
+      parentId: 'Workspace',
+      isExpanded: true,
+      visible: true,
+      name: 'Cutting Board',
+      meta: {
+        builder: 'cutting-board',
+        params: savedParams
+      }
+    };
+  }
+
+  const childBoards = collectChildBoards(groupId, boards, groups);
+  const childBoardIds = new Set(childBoards.map(b => b.id.toString()));
+  const mergedNewBoards = mergeTransientProperties(boards, newBoards);
+  const newBoardIds = new Set(mergedNewBoards.map(nb => nb.id.toString()));
+
+  const filteredBoards = boards.filter(b =>
+    !childBoardIds.has(b.id.toString()) &&
+    !newBoardIds.has(b.id.toString()) &&
+    b.parentId !== groupId
+  );
+  const updatedBoards = [...filteredBoards, ...mergedNewBoards];
+
+  return {
+    groupId,
+    savedParams,
+    newBoards: mergedNewBoards,
+    updatedGroups,
+    updatedBoards
+  };
+};
+

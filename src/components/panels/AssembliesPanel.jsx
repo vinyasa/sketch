@@ -59,6 +59,13 @@ const ASSEMBLIES = [
         description: 'Evenly spaced horizontal shelves for any opening',
         color: '#6d8d53',
     },
+    {
+        id: 'cuttingBoard',
+        label: 'Cutting Board',
+        icon: '🪵',
+        description: 'Laminated strip cutting board with customizable dimensions',
+        color: '#c0a080',
+    },
 ];
 
 const AssemblyCard = ({ item, onSelect }) => {
@@ -110,7 +117,7 @@ const AssemblyCard = ({ item, onSelect }) => {
 };
 
 const AssembliesPanel = () => {
-    const { setCabinetDialog, setBoxDialog, setShakerDoorDialog, setDrawerDialog, setFaceFrameDialog, setShelvingDialog, setTableBaseDialog, setTableTopDialog } = useStore();
+    const { setCabinetDialog, setBoxDialog, setShakerDoorDialog, setDrawerDialog, setFaceFrameDialog, setShelvingDialog, setTableBaseDialog, setTableTopDialog, setCuttingBoardDialog } = useStore();
 
     const handleSelect = (item) => {
         const { boards, groups, selectedItemIds, units } = useStore.getState();
@@ -403,6 +410,15 @@ const AssembliesPanel = () => {
                 depthOverhang: isMetric ? (50 / 25.4) : 2.0,
                 tenonSpacing: isMetric ? (250 / 25.4) : 10,
                 jointType: 'loose-tenon',
+                ...defaultCfg,
+            });
+        } else if (item.id === 'cuttingBoard') {
+            setCuttingBoardDialog({
+                width: isMetric ? (300 / 25.4) : 12.0,
+                depth: isMetric ? (500 / 25.4) : 20.0,
+                thickness: isMetric ? (25 / 25.4) : 1.0,
+                boardWidth: isMetric ? (25 / 25.4) : 1.0,
+                material: 'maple',
                 ...defaultCfg,
             });
         }

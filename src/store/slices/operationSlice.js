@@ -10,6 +10,7 @@ import {
   getSubtractionSplitPlan,
   redistributeSplitConstraints,
 } from "../../utils/operationGeometry";
+import { collectChildBoards } from "../../utils/sceneGraph";
 
 export const createOperationSlice = (set, get) => ({
   // ─── Boolean Subtraction ─────────────────────────────────────────────────
@@ -23,189 +24,202 @@ export const createOperationSlice = (set, get) => ({
    * @param {string|number} cutterBoardId — board whose shape is carved out
    */
   applySubtraction: (targetBoardId, cutterBoardId) => {
-    const { boards, pushHistory, setBoards, showToast } = get();
-    const targetBoard = boards.find(
-      (b) => b.id.toString() === targetBoardId.toString(),
-    );
-    const cutterBoard = boards.find(
-      (b) => b.id.toString() === cutterBoardId.toString(),
-    );
-    if (!targetBoard || !cutterBoard) return;
+    const { boards, groups, pushHistory, setBoards, setGroups, showToast } = get();
 
-    // ── Compute relative transform (cutter in target's local space) ───
-    const Wt = getBoardGeometryMatrix(targetBoard);
-
-    // ── Validate overlap (using oriented bounding boxes) ──────────────
-    const obbA = getBoardObb(targetBoard);
-    const obbB = getBoardObb(cutterBoard);
-
-    if (!obbA.intersectsOBB(obbB)) {
-      showToast("⚠ Boards must overlap to apply a boolean subtraction");
-      return;
-    }
-    const relativeMatrix = getRelativeBoardMatrix(targetBoard, cutterBoard);
-
-    // ── Build the operation (frozen snapshot) ─────────────────────────
-    const op = {
-      id: Date.now(),
-      type: "subtract",
-      cutterName: cutterBoard.name,
-      cutterId: cutterBoard.id.toString(),
-      cutterSize: [...cutterBoard.size],
-      cutterShape: cutterBoard.shape || "box",
-      cutterTaper: cutterBoard.taper || null,
-      cutterCylinder: cutterBoard.cylinder || null,
-      relativeMatrix: relativeMatrix.elements.slice(), // 16-element Float64 array
+    // Safety check: check if target or cutter is descendant/ancestor of the other
+    const isDescendant = (childId, parentId) => {
+      if (!childId || !parentId) return false;
+      if (childId.toString() === parentId.toString()) return true;
+      let pid = groups[childId]?.parentId || boards.find(b => b.id.toString() === childId.toString())?.parentId;
+      while (pid) {
+        if (pid.toString() === parentId.toString()) return true;
+        pid = groups[pid]?.parentId;
+      }
+      return false;
     };
 
-    // ── Check if the subtraction splits the board using precise OBB-OBB intersection ──
-    const targetHw = targetBoard.size[0] / 2;
-    const targetHh = targetBoard.size[1] / 2;
-    const targetHd = targetBoard.size[2] / 2;
-    const eps = 0.05; // 3/64" tolerance
-
-    const { minX, maxX, minY, maxY, minZ, maxZ } =
-      getSubtractionIntersectionBounds(
-        targetBoard,
-        cutterBoard,
-        relativeMatrix,
-        eps,
-      );
-
-    const splitPlan = getSubtractionSplitPlan(
-      targetBoard,
-      { minX, maxX, minY, maxY, minZ, maxZ },
-      eps,
-    );
-
-    if (splitPlan) {
-      const {
-        splitAxis,
-        size1,
-        size2,
-        part1LocalCenter: P1_local,
-        part2LocalCenter: P2_local,
-      } = splitPlan;
-      const id1 = Date.now().toString() + "_1";
-      const id2 = Date.now().toString() + "_2";
-
-      const { operation1: op1, operation2: op2 } =
-        buildSplitSubtractionOperations({
-          splitAxis,
-          part1LocalCenter: P1_local,
-          part2LocalCenter: P2_local,
-          relativeMatrix,
-          cutterBoard,
-          targetBoard,
-          baseOperation: op,
-        });
-
-      const { board1: newBoard1, board2: newBoard2 } = buildSplitBoards({
-        targetBoard,
-        targetWorldMatrix: Wt,
-        splitAxis,
-        size1,
-        size2,
-        part1LocalCenter: P1_local,
-        part2LocalCenter: P2_local,
-        boardId1: id1,
-        boardId2: id2,
-        operation1: op1,
-        operation2: op2,
-      });
-
-      const constraints = get().constraints || {};
-      const newConstraints = redistributeSplitConstraints({
-        constraints,
-        targetBoard,
-        newBoard1,
-        newBoard2,
-        splitAxis,
-        boards,
-      });
-
-      pushHistory();
-
-      // Update boards list (hide the cutter, delete original target, insert Part 1 & 2)
-      const nextBoards = boards
-        .filter((b) => b.id.toString() !== targetBoard.id.toString())
-        .map((b) => {
-          if (b.id.toString() === cutterBoard.id.toString()) {
-            return { ...b, visible: false };
-          }
-          return b;
-        });
-      nextBoards.push(newBoard1, newBoard2);
-
-      set({
-        boards: nextBoards,
-        constraints: newConstraints,
-        selectedItemIds: [id1, id2],
-      });
-
-      // Auto-show the cutter board after 2 seconds
-      setTimeout(() => {
-        const latestBoards = get().boards;
-        if (
-          latestBoards.some(
-            (b) => b.id.toString() === cutterBoard.id.toString(),
-          )
-        ) {
-          setBoards((prev) =>
-            prev.map((b) => {
-              if (b.id.toString() === cutterBoard.id.toString()) {
-                return { ...b, visible: true };
-              }
-              return b;
-            }),
-          );
-        }
-      }, 2000);
-
-      showToast(
-        `🔪 Subtracted and split "${targetBoard.name}" into "${newBoard1.name}" and "${newBoard2.name}"`,
-      );
+    if (isDescendant(targetBoardId, cutterBoardId) || isDescendant(cutterBoardId, targetBoardId)) {
+      showToast("⚠ Cannot subtract an item from its descendant or parent assembly");
       return;
     }
 
-    // ── Standard Subtraction (no split) ──────────────────────────────
-    pushHistory();
-    setBoards((prev) =>
-      prev.map((b) => {
-        if (b.id.toString() === targetBoard.id.toString()) {
-          return {
-            ...b,
-            operations: [...(b.operations || []), op],
-          };
-        }
-        if (b.id.toString() === cutterBoard.id.toString()) {
-          return {
-            ...b,
-            visible: false,
-          };
-        }
-        return b;
-      }),
-    );
+    // Resolve targets and cutters to child board lists
+    const targetBoards = groups[targetBoardId]
+      ? collectChildBoards(targetBoardId, boards, groups)
+      : [boards.find(b => b.id.toString() === targetBoardId.toString())].filter(Boolean);
 
-    // Auto-show the cutter board after 2 seconds
+    const cutterBoards = groups[cutterBoardId]
+      ? collectChildBoards(cutterBoardId, boards, groups)
+      : [boards.find(b => b.id.toString() === cutterBoardId.toString())].filter(Boolean);
+
+    if (targetBoards.length === 0 || cutterBoards.length === 0) return;
+
+    // Helper to compute OBB-OBB overlap
+    const boardsOverlap = (bA, bB) => {
+      try {
+        const obbA = getBoardObb(bA);
+        const obbB = getBoardObb(bB);
+        return obbA.intersectsOBB(obbB);
+      } catch (e) {
+        return false;
+      }
+    };
+
+    let nextBoards = [...boards];
+    let currentConstraints = { ...(get().constraints || {}) };
+    const targetIds = new Set(targetBoards.map(b => b.id.toString()));
+    const cutterIds = new Set(cutterBoards.map(b => b.id.toString()));
+    let appliedAny = false;
+    const eps = 0.05; // 3/64" tolerance
+
+    // Iterate through all cutters and apply to overlapping targets
+    for (const cutterBoard of cutterBoards) {
+      for (const tId of Array.from(targetIds)) {
+        const tBoard = nextBoards.find(b => b.id.toString() === tId);
+        if (!tBoard) continue;
+
+        if (boardsOverlap(tBoard, cutterBoard)) {
+          const relativeMatrix = getRelativeBoardMatrix(tBoard, cutterBoard);
+
+          const op = {
+            id: Date.now() + Math.random(),
+            type: "subtract",
+            cutterName: cutterBoard.name,
+            cutterId: cutterBoard.id.toString(),
+            cutterSize: [...cutterBoard.size],
+            cutterShape: cutterBoard.shape || "box",
+            cutterTaper: cutterBoard.taper || null,
+            cutterCylinder: cutterBoard.cylinder || null,
+            relativeMatrix: relativeMatrix.elements.slice(),
+          };
+
+          const { minX, maxX, minY, maxY, minZ, maxZ } =
+            getSubtractionIntersectionBounds(
+              tBoard,
+              cutterBoard,
+              relativeMatrix,
+              eps,
+            );
+
+          const splitPlan = getSubtractionSplitPlan(
+            tBoard,
+            { minX, maxX, minY, maxY, minZ, maxZ },
+            eps,
+          );
+
+          if (splitPlan) {
+            const {
+              splitAxis,
+              size1,
+              size2,
+              part1LocalCenter: P1_local,
+              part2LocalCenter: P2_local,
+            } = splitPlan;
+
+            const suffix = Math.random().toString(36).substr(2, 5);
+            const id1 = Date.now().toString() + "_" + suffix + "_1";
+            const id2 = Date.now().toString() + "_" + suffix + "_2";
+
+            const { operation1: op1, operation2: op2 } =
+              buildSplitSubtractionOperations({
+                splitAxis,
+                part1LocalCenter: P1_local,
+                part2LocalCenter: P2_local,
+                relativeMatrix,
+                cutterBoard,
+                targetBoard: tBoard,
+                baseOperation: op,
+              });
+
+            const Wt = getBoardGeometryMatrix(tBoard);
+            const { board1: newBoard1, board2: newBoard2 } = buildSplitBoards({
+              targetBoard: tBoard,
+              targetWorldMatrix: Wt,
+              splitAxis,
+              size1,
+              size2,
+              part1LocalCenter: P1_local,
+              part2LocalCenter: P2_local,
+              boardId1: id1,
+              boardId2: id2,
+              operation1: op1,
+              operation2: op2,
+            });
+
+            currentConstraints = redistributeSplitConstraints({
+              constraints: currentConstraints,
+              targetBoard: tBoard,
+              newBoard1,
+              newBoard2,
+              splitAxis,
+              boards: nextBoards,
+            });
+
+            nextBoards = nextBoards.filter(b => b.id.toString() !== tBoard.id.toString());
+            nextBoards.push(newBoard1, newBoard2);
+
+            targetIds.delete(tId);
+            targetIds.add(id1);
+            targetIds.add(id2);
+            appliedAny = true;
+          } else {
+            nextBoards = nextBoards.map(b => {
+              if (b.id.toString() === tBoard.id.toString()) {
+                return {
+                  ...b,
+                  operations: [...(b.operations || []), op],
+                };
+              }
+              return b;
+            });
+            appliedAny = true;
+          }
+        }
+      }
+    }
+
+    if (!appliedAny) {
+      showToast("⚠ Selected items do not overlap");
+      return;
+    }
+
+    // Hide cutter boards
+    nextBoards = nextBoards.map(b => {
+      if (cutterIds.has(b.id.toString())) {
+        return { ...b, visible: false };
+      }
+      return b;
+    });
+
+    pushHistory();
+
+    // Select the group if the target was a group, otherwise select split target boards
+    const selectedItemIds = groups[targetBoardId] ? [targetBoardId.toString()] : Array.from(targetIds);
+
+    set({
+      boards: nextBoards,
+      constraints: currentConstraints,
+      selectedItemIds,
+    });
+
+    // Auto-show the cutter boards after 2 seconds
     setTimeout(() => {
       const latestBoards = get().boards;
-      if (
-        latestBoards.some((b) => b.id.toString() === cutterBoard.id.toString())
-      ) {
-        setBoards((prev) =>
-          prev.map((b) => {
-            if (b.id.toString() === cutterBoard.id.toString()) {
+      if (latestBoards.some(b => cutterIds.has(b.id.toString()))) {
+        setBoards(prev =>
+          prev.map(b => {
+            if (cutterIds.has(b.id.toString())) {
               return { ...b, visible: true };
             }
             return b;
-          }),
+          })
         );
       }
     }, 2000);
 
-    showToast(`🔪 Subtracted "${cutterBoard.name}" from "${targetBoard.name}"`);
+    const targetName = groups[targetBoardId] ? (groups[targetBoardId].name || targetBoardId) : (boards.find(b => b.id.toString() === targetBoardId.toString())?.name || targetBoardId);
+    const cutterName = groups[cutterBoardId] ? (groups[cutterBoardId].name || cutterBoardId) : (boards.find(b => b.id.toString() === cutterBoardId.toString())?.name || cutterBoardId);
+    showToast(`🔪 Subtracted "${cutterName}" from "${targetName}"`);
   },
   // ─── Automated Rabbet Joint ──────────────────────────────────────────────
 
@@ -1539,5 +1553,207 @@ export const createOperationSlice = (set, get) => ({
     });
 
     showToast(`🔪 Split board(s) using the defined plane.`);
+  },
+  ripCutBoard: (targetBoardIds, ripX, ripY, ripAngle, ripKerf, kerfSide = 'left') => {
+    const { boards, pushHistory, setBoards, showToast, constraints } = get();
+    // Pick the reference board (first target board) to establish the local-to-world cut plane
+    const refBoard = boards.find((b) => b.id.toString() === targetBoardIds[0]?.toString());
+    if (!refBoard) return;
+
+    const W_ref = refBoard.size[0];
+    const H_ref = refBoard.size[1];
+
+    const px = ripX - W_ref / 2;
+    const py = ripY - H_ref / 2;
+
+    const angleRad = (ripAngle * Math.PI) / 180;
+    // Correct angle direction: +sin(angleRad) instead of -sin(angleRad)
+    const localNormal = new THREE.Vector3(Math.cos(angleRad), Math.sin(angleRad), 0).normalize();
+    const localCentroid = new THREE.Vector3(px, py, 0);
+
+    const getBoardWorldMatrix = (b) => {
+      const euler = new THREE.Euler(...(b.orientation || [0, 0, 0]), "YXZ");
+      const matrix = new THREE.Matrix4().compose(
+        new THREE.Vector3(...b.position),
+        new THREE.Quaternion().setFromEuler(euler),
+        new THREE.Vector3(1, 1, 1),
+      );
+      if (b.pivot) {
+        matrix.multiply(
+          new THREE.Matrix4().makeTranslation(
+            -b.pivot[0],
+            -b.pivot[1],
+            -b.pivot[2],
+          ),
+        );
+      }
+      return matrix;
+    };
+
+    const Wb_ref = getBoardWorldMatrix(refBoard);
+    const worldCentroid = localCentroid.clone().applyMatrix4(Wb_ref);
+    const worldNormal = localNormal.clone().transformDirection(Wb_ref).normalize();
+
+    // Check intersection using corners
+    const getWorldCorners = (b) => {
+      const hw = b.size[0] / 2;
+      const hh = b.size[1] / 2;
+      const hd = b.size[2] / 2;
+      const localCorners = [
+        new THREE.Vector3(-hw, -hh, -hd),
+        new THREE.Vector3(hw, -hh, -hd),
+        new THREE.Vector3(-hw, hh, -hd),
+        new THREE.Vector3(hw, hh, -hd),
+        new THREE.Vector3(-hw, -hh, hd),
+        new THREE.Vector3(hw, -hh, hd),
+        new THREE.Vector3(-hw, hh, hd),
+        new THREE.Vector3(hw, hh, hd),
+      ];
+      if (b.pivot) {
+        const pivotVec = new THREE.Vector3(...b.pivot);
+        localCorners.forEach((c) => c.sub(pivotVec));
+      }
+      const euler = new THREE.Euler(...(b.orientation || [0, 0, 0]), "YXZ");
+      const pos = new THREE.Vector3(...b.position);
+      return localCorners.map((c) => {
+        c.applyEuler(euler);
+        c.add(pos);
+        return c;
+      });
+    };
+
+    // Calculate cut plane boundaries for Part 1 (Left) and Part 2 (Right)
+    let centroid1 = worldCentroid.clone();
+    let centroid2 = worldCentroid.clone();
+
+    if (kerfSide === 'left') {
+      centroid1.addScaledVector(worldNormal, -ripKerf);
+      centroid2.addScaledVector(worldNormal, 0);
+    } else if (kerfSide === 'right') {
+      centroid1.addScaledVector(worldNormal, 0);
+      centroid2.addScaledVector(worldNormal, ripKerf);
+    } else {
+      // centered
+      centroid1.addScaledVector(worldNormal, -ripKerf / 2);
+      centroid2.addScaledVector(worldNormal, ripKerf / 2);
+    }
+
+    const L = 500;
+    const w = worldNormal.clone().normalize();
+    let u = Math.abs(w.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    u.cross(w).normalize();
+    const v = new THREE.Vector3().crossVectors(w, u).normalize();
+    const cutterRotMatrix = new THREE.Matrix4().makeBasis(u, v, w);
+
+    let nextBoards = [...boards];
+    let newConstraints = { ...constraints };
+    let didCutAny = false;
+    let boardsToRemove = [];
+    let boardsToAdd = [];
+
+    // Filter actual selected boards (physical boards)
+    const boardsToRip = boards.filter(b => targetBoardIds.includes(b.id.toString()) && b.shape !== 'plane');
+
+    boardsToRip.forEach((b) => {
+      const corners = getWorldCorners(b);
+      let numPos = 0;
+      let numNeg = 0;
+      corners.forEach((c) => {
+        const dist = new THREE.Vector3().subVectors(c, worldCentroid).dot(worldNormal);
+        if (dist > 0.001) numPos++;
+        else if (dist < -0.001) numNeg++;
+      });
+
+      // If the board does not intersect the cut plane, do not split it
+      if (numPos === 0 || numNeg === 0) {
+        return;
+      }
+
+      didCutAny = true;
+      boardsToRemove.push(b.id.toString());
+
+      const id1 = b.id.toString() + "_rip1_" + Date.now();
+      const id2 = b.id.toString() + "_rip2_" + Date.now();
+      const Wb = getBoardWorldMatrix(b);
+
+      // Cutter 1 for Part 1 (Left, negative side of plane): removes positive half-space
+      const cutterPos1 = centroid1.clone().addScaledVector(worldNormal, L / 2);
+      const Wc1 = new THREE.Matrix4().compose(
+        cutterPos1,
+        new THREE.Quaternion().setFromRotationMatrix(cutterRotMatrix),
+        new THREE.Vector3(1, 1, 1),
+      );
+      const relativeMatrix1 = Wb.clone().invert().multiply(Wc1);
+      const op1 = {
+        id: Date.now() + 10 + Math.random(),
+        type: "subtract",
+        cutterName: "Rip Cut (Left)",
+        cutterId: "rip-cutter-left-" + Date.now(),
+        cutterSize: [L, L, L],
+        cutterShape: "box",
+        relativeMatrix: relativeMatrix1.elements.slice(),
+      };
+      const newBoard1 = {
+        ...b,
+        id: id1,
+        name: `${b.name} (Rip Left)`,
+        operations: [...(b.operations || []), op1],
+      };
+
+      // Cutter 2 for Part 2 (Right, positive side of plane): removes negative half-space
+      const cutterPos2 = centroid2.clone().addScaledVector(worldNormal, -L / 2);
+      const Wc2 = new THREE.Matrix4().compose(
+        cutterPos2,
+        new THREE.Quaternion().setFromRotationMatrix(cutterRotMatrix),
+        new THREE.Vector3(1, 1, 1),
+      );
+      const relativeMatrix2 = Wb.clone().invert().multiply(Wc2);
+      const op2 = {
+        id: Date.now() + 20 + Math.random(),
+        type: "subtract",
+        cutterName: "Rip Cut (Right)",
+        cutterId: "rip-cutter-right-" + Date.now(),
+        cutterSize: [L, L, L],
+        cutterShape: "box",
+        relativeMatrix: relativeMatrix2.elements.slice(),
+      };
+      const newBoard2 = {
+        ...b,
+        id: id2,
+        name: `${b.name} (Rip Right)`,
+        operations: [...(b.operations || []), op2],
+      };
+
+      boardsToAdd.push(newBoard1, newBoard2);
+
+      // Remove related constraints
+      Object.entries(newConstraints).forEach(([cId, c]) => {
+        const involvesOriginal =
+          c.boardAId?.toString() === b.id.toString() ||
+          c.boardBId?.toString() === b.id.toString();
+        if (involvesOriginal) {
+          delete newConstraints[cId];
+        }
+      });
+    });
+
+    if (!didCutAny) {
+      showToast("⚠️ The rip cut plane does not intersect any selected board.");
+      return;
+    }
+
+    pushHistory();
+
+    nextBoards = nextBoards.filter((b) => !boardsToRemove.includes(b.id.toString()));
+    nextBoards.push(...boardsToAdd);
+
+    set({
+      boards: nextBoards,
+      constraints: newConstraints,
+      selectedItemIds: boardsToAdd.map(b => b.id.toString()),
+      ripCutActive: false,
+    });
+
+    showToast("✅ Boards ripped successfully.");
   },
 });

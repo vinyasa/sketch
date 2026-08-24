@@ -231,7 +231,7 @@ export const createIoSlice = (set, get) => ({
           suggestedName: "my_design.json",
           types: [
             {
-              description: "Little Lucey Project",
+              description: "LuceySketch Project",
               accept: {
                 "application/json": [".json"],
               },

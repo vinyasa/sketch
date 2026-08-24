@@ -27,6 +27,9 @@ import FaceFrameBuilderDialog from "./components/dialogs/FaceFrameBuilderDialog"
 import ShelvingBuilderDialog from "./components/dialogs/ShelvingBuilderDialog";
 import TableBaseBuilderDialog from "./components/dialogs/TableBaseBuilderDialog";
 import TableTopBuilderDialog from "./components/dialogs/TableTopBuilderDialog";
+import CuttingBoardBuilderDialog from "./components/dialogs/CuttingBoardBuilderDialog";
+import EpoxyTopDialog from "./components/dialogs/EpoxyTopDialog";
+
 import AiHelpDialog from "./components/dialogs/AiHelpDialog";
 import UserManualDialog from "./components/dialogs/UserManualDialog";
 import PrintDialog from "./components/dialogs/PrintDialog";
@@ -816,6 +819,8 @@ function WorkspaceApp() {
           <ShelvingBuilderDialog />
           <TableBaseBuilderDialog />
           <TableTopBuilderDialog />
+          <CuttingBoardBuilderDialog />
+          <EpoxyTopDialog />
           <AiHelpDialog />
           <UserManualDialog />
           <PrintDialog />

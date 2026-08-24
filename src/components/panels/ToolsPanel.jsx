@@ -4,6 +4,8 @@ import { OBB } from 'three/addons/math/OBB.js';
 import useStore from '../../store/useStore';
 import { collectChildBoards } from '../../utils/sceneGraph';
 import NumericInput from '../NumericInput';
+import EpoxyTopPanel from './EpoxyTopPanel';
+
 
 const ToolsPanel = () => {
     // Staged modifier edits — changes are held locally until "Apply" is clicked
@@ -27,6 +29,9 @@ const ToolsPanel = () => {
         definePlaneActive, setDefinePlaneActive,
         definePlaneFeatures, clearDefinePlaneFeatures,
         createSlabFromPlane, cutBoardWithPlane,
+        ripCutActive, setRipCutActive,
+        ripCutParams, setRipCutParams,
+        ripCutBoard, units,
     } = useStore();
 
     // Smart Edge Profiler State
@@ -120,6 +125,7 @@ const ToolsPanel = () => {
 
 
     const selectedBoard = selectedItemIds.length === 1 && boards.find(b => b.id.toString() === selectedItemIds[0]);
+    const referenceBoard = targetBoardIds.length >= 1 && boards.find(b => b.id.toString() === targetBoardIds[0]);
 
     // Multi-board selection for joint tools
     const selectedBoards = selectedItemIds.length >= 2
@@ -139,7 +145,37 @@ const ToolsPanel = () => {
         })
     );
     
-    const overlaps = selectedBoards.length === 2 && (() => {
+    // Helpers to resolve child boards and hierarchy checks for groups
+    const getItemChildBoards = (itemId, targetBoards, targetGroups) => {
+        if (!itemId) return [];
+        if (targetGroups?.[itemId]) {
+            return collectChildBoards(itemId, targetBoards, targetGroups);
+        }
+        const b = targetBoards.find(x => x.id.toString() === itemId.toString());
+        return b ? [b] : [];
+    };
+
+    const isDescendant = (childId, parentId) => {
+        if (!childId || !parentId) return false;
+        if (childId.toString() === parentId.toString()) return true;
+        let pid = groups[childId]?.parentId || boards.find(b => b.id.toString() === childId.toString())?.parentId;
+        while (pid) {
+            if (pid.toString() === parentId.toString()) return true;
+            pid = groups[pid]?.parentId;
+        }
+        return false;
+    };
+
+    const overlaps = selectedItemIds.length === 2 && (() => {
+        const item1 = selectedItemIds[0];
+        const item2 = selectedItemIds[1];
+        if (isDescendant(item1, item2) || isDescendant(item2, item1)) return false;
+
+        const boards1 = getItemChildBoards(item1, boards, groups);
+        const boards2 = getItemChildBoards(item2, boards, groups);
+
+        if (boards1.length === 0 || boards2.length === 0) return false;
+
         try {
             const getOBB = (b) => {
                 const rot = b.orientation || b.rotation || [0, 0, 0];
@@ -168,15 +204,27 @@ const ToolsPanel = () => {
                 obb.applyMatrix4(matrix);
                 return obb;
             };
-            const obb1 = getOBB(selectedBoards[0]);
-            const obb2 = getOBB(selectedBoards[1]);
-            return obb1.intersectsOBB(obb2);
+
+            return boards1.some(b1 => {
+                const obb1 = getOBB(b1);
+                return boards2.some(b2 => {
+                    const obb2 = getOBB(b2);
+                    return obb1.intersectsOBB(obb2);
+                });
+            });
         } catch(e) {
             return false;
         }
     })();
     
-    const isMiterJoint = selectedBoards.length === 2 && selectedBoards[0].edgeJoints?.some(j => j.partnerId === selectedBoards[1].id.toString() && j.type === 'miter');
+    const isMiterJoint = selectedItemIds.length === 2 && (() => {
+        const item1 = selectedItemIds[0];
+        const item2 = selectedItemIds[1];
+        const b1 = boards.find(b => b.id.toString() === item1.toString());
+        const b2 = boards.find(b => b.id.toString() === item2.toString());
+        if (!b1 || !b2) return false;
+        return b1.edgeJoints?.some(j => j.partnerId === b2.id.toString() && j.type === 'miter');
+    })();
 
     const canShowedgeJoint = touches;
     const canShowSubtraction = overlaps && !isMiterJoint;
@@ -296,6 +344,205 @@ const ToolsPanel = () => {
                             )}
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* ── Rip Cut Section ── */}
+            {!editingOp && targetBoardIds.length >= 1 && !hasSelectedPlane && referenceBoard && (
+                <div className="inspector-card" style={{
+                    background: 'rgba(255, 59, 48, 0.04)',
+                    borderColor: 'rgba(255, 59, 48, 0.25)',
+                    marginBottom: '12px',
+                }}>
+                    <h4 style={{ color: '#ff453a', margin: '0 0 6px 0', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        🪚 Rip Cut (Table Saw)
+                    </h4>
+                    <p className="hint" style={{ marginTop: '2px', marginBottom: '8px', fontSize: '0.66rem' }}>
+                        Rip selected boards/assemblies along their length at a specified bevel angle, reference position, and blade alignment.
+                    </p>
+
+                    {!ripCutActive ? (
+                        <button
+                            className="primary-btn"
+                            style={{
+                                width: '100%', padding: '6px 12px', fontSize: '0.75rem', fontWeight: 'bold',
+                                background: 'rgba(255, 59, 48, 0.15)', borderColor: 'rgba(255, 59, 48, 0.35)', color: '#ff453a'
+                            }}
+                            onClick={() => {
+                                setRipCutParams({
+                                    ripX: referenceBoard.size[0] / 2,
+                                    ripY: referenceBoard.size[1] / 2,
+                                    angle: 0.0,
+                                    kerf: 0.125,
+                                    kerfSide: 'left'
+                                });
+                                setRipCutActive(true);
+                            }}
+                        >
+                            Start Rip Cut
+                        </button>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
+                            {/* Rip X Slider */}
+                            <div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '4px' }}>
+                                    <span>FENCE DISTANCE (X)</span>
+                                    <span>
+                                        {units === 'metric' 
+                                            ? `${(ripCutParams.ripX * 25.4).toFixed(1)} mm` 
+                                            : `${ripCutParams.ripX.toFixed(3)}"`}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max={units === 'metric' ? referenceBoard.size[0] * 25.4 : referenceBoard.size[0]}
+                                    step={units === 'metric' ? 0.5 : 0.03125}
+                                    value={units === 'metric' ? ripCutParams.ripX * 25.4 : ripCutParams.ripX}
+                                    onChange={(e) => {
+                                        const v = parseFloat(e.target.value);
+                                        setRipCutParams({ ripX: units === 'metric' ? v / 25.4 : v });
+                                    }}
+                                    style={{ width: '100%', accentColor: '#ff453a' }}
+                                />
+                            </div>
+
+                            {/* Rip Y Slider */}
+                            <div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '4px' }}>
+                                    <span>BLADE HEIGHT (Y)</span>
+                                    <span>
+                                        {units === 'metric' 
+                                            ? `${(ripCutParams.ripY * 25.4).toFixed(1)} mm` 
+                                            : `${ripCutParams.ripY.toFixed(3)}"`}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max={units === 'metric' ? referenceBoard.size[1] * 25.4 : referenceBoard.size[1]}
+                                    step={units === 'metric' ? 0.5 : 0.03125}
+                                    value={units === 'metric' ? ripCutParams.ripY * 25.4 : ripCutParams.ripY}
+                                    onChange={(e) => {
+                                        const v = parseFloat(e.target.value);
+                                        setRipCutParams({ ripY: units === 'metric' ? v / 25.4 : v });
+                                    }}
+                                    style={{ width: '100%', accentColor: '#ff453a' }}
+                                />
+                            </div>
+
+                            {/* Angle Slider */}
+                            <div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '4px' }}>
+                                    <span>BEVEL ANGLE</span>
+                                    <span>{ripCutParams.angle}°</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min="-60"
+                                    max="60"
+                                    step="1"
+                                    value={ripCutParams.angle}
+                                    onChange={(e) => setRipCutParams({ angle: parseInt(e.target.value) })}
+                                    style={{ width: '100%', accentColor: '#ff453a' }}
+                                />
+                            </div>
+
+                            {/* Kerf Slider */}
+                            <div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '4px' }}>
+                                    <span>BLADE KERF</span>
+                                    <span>
+                                        {units === 'metric' 
+                                            ? `${(ripCutParams.kerf * 25.4).toFixed(2)} mm` 
+                                            : `${ripCutParams.kerf.toFixed(3)}"`}
+                                    </span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={units === 'metric' ? 0.25 : 0.01}
+                                    max={units === 'metric' ? 12.7 : 0.5}
+                                    step={units === 'metric' ? 0.25 : 0.005}
+                                    value={units === 'metric' ? ripCutParams.kerf * 25.4 : ripCutParams.kerf}
+                                    onChange={(e) => {
+                                        const v = parseFloat(e.target.value);
+                                        setRipCutParams({ kerf: units === 'metric' ? v / 25.4 : v });
+                                    }}
+                                    style={{ width: '100%', accentColor: '#ff453a' }}
+                                />
+                            </div>
+
+                            {/* Kerf Side Alignment Segmented Control */}
+                            <div>
+                                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '6px' }}>BLADE ALIGNMENT (KERF SIDE)</div>
+                                <div style={{ display: 'flex', gap: '6px' }}>
+                                    {/* Left */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setRipCutParams({ kerfSide: 'left' })}
+                                        style={{
+                                            flex: 1, padding: '5px 8px', fontSize: '0.7rem', fontWeight: 'bold',
+                                            background: ripCutParams.kerfSide === 'left' ? 'rgba(255, 59, 48, 0.15)' : 'var(--bg-color)',
+                                            border: `1px solid ${ripCutParams.kerfSide === 'left' ? '#ff453a' : 'var(--border-color)'}`,
+                                            borderRadius: '6px', color: ripCutParams.kerfSide === 'left' ? '#ff453a' : 'var(--text-muted)',
+                                            cursor: 'pointer', transition: 'all 0.15s'
+                                        }}
+                                    >
+                                        Left (X-)
+                                    </button>
+                                    {/* Centered */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setRipCutParams({ kerfSide: 'centered' })}
+                                        style={{
+                                            flex: 1, padding: '5px 8px', fontSize: '0.7rem', fontWeight: 'bold',
+                                            background: ripCutParams.kerfSide === 'centered' ? 'rgba(255, 59, 48, 0.15)' : 'var(--bg-color)',
+                                            border: `1px solid ${ripCutParams.kerfSide === 'centered' ? '#ff453a' : 'var(--border-color)'}`,
+                                            borderRadius: '6px', color: ripCutParams.kerfSide === 'centered' ? '#ff453a' : 'var(--text-muted)',
+                                            cursor: 'pointer', transition: 'all 0.15s'
+                                        }}
+                                    >
+                                        Centered
+                                    </button>
+                                    {/* Right */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setRipCutParams({ kerfSide: 'right' })}
+                                        style={{
+                                            flex: 1, padding: '5px 8px', fontSize: '0.7rem', fontWeight: 'bold',
+                                            background: ripCutParams.kerfSide === 'right' ? 'rgba(255, 59, 48, 0.15)' : 'var(--bg-color)',
+                                            border: `1px solid ${ripCutParams.kerfSide === 'right' ? '#ff453a' : 'var(--border-color)'}`,
+                                            borderRadius: '6px', color: ripCutParams.kerfSide === 'right' ? '#ff453a' : 'var(--text-muted)',
+                                            cursor: 'pointer', transition: 'all 0.15s'
+                                        }}
+                                    >
+                                        Right (X+)
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Execution buttons */}
+                            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                                <button
+                                    className="primary-btn"
+                                    style={{
+                                        flex: 1, padding: '6px 12px', fontSize: '0.75rem', fontWeight: 'bold',
+                                        background: 'rgba(255, 59, 48, 0.15)', borderColor: 'rgba(255, 59, 48, 0.35)', color: '#ff453a'
+                                    }}
+                                    onClick={() => ripCutBoard(targetBoardIds, ripCutParams.ripX, ripCutParams.ripY, ripCutParams.angle, ripCutParams.kerf, ripCutParams.kerfSide)}
+                                >
+                                    Execute Rip Cut
+                                </button>
+                                <button
+                                    className="nav-btn"
+                                    style={{ padding: '6px 12px', fontSize: '0.75rem' }}
+                                    onClick={() => setRipCutActive(false)}
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -649,9 +896,16 @@ const ToolsPanel = () => {
                 );
             })()}
 
-            {/* ── Boolean Subtract Section (2 boards selected) ── */}
+            {/* ── Boolean Subtract Section (2 items selected) ── */}
             {canShowSubtraction && (() => {
-                const [bA, bB] = selectedBoards;
+                const itemAId = selectedItemIds[0];
+                const itemBId = selectedItemIds[1];
+                const getName = (id) => {
+                    if (groups?.[id]) return groups[id].name || `Assembly ${id}`;
+                    return boards.find(b => b.id.toString() === id.toString())?.name || `Board ${id}`;
+                };
+                const nameA = getName(itemAId);
+                const nameB = getName(itemBId);
                 return (
                     <div className="inspector-card" style={{
                         background: 'rgba(255, 140, 50, 0.06)',
@@ -661,12 +915,12 @@ const ToolsPanel = () => {
                             🔪 Boolean Subtract
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                            Carve one board's shape out of another. The cutter board will be hidden.
+                            Carve one item's shape out of another. The cutter item will be hidden.
                         </div>
                         <div style={{ display: 'flex', gap: '6px' }}>
                             <button
-                                onClick={() => applySubtraction(bA.id, bB.id)}
-                                title={`"${bB.name}" carves into "${bA.name}"`}
+                                onClick={() => applySubtraction(itemAId, itemBId)}
+                                title={`"${nameB}" carves into "${nameA}"`}
                                 style={{
                                     flex: 1, padding: '7px', fontSize: '0.75rem', fontWeight: 600,
                                     background: 'rgba(255, 140, 50, 0.12)', border: '1px solid rgba(255, 140, 50, 0.4)',
@@ -674,10 +928,10 @@ const ToolsPanel = () => {
                                 }}
                                 onMouseEnter={e => e.target.style.filter = 'brightness(1.2)'}
                                 onMouseLeave={e => e.target.style.filter = ''}
-                            >{bA.name} − {bB.name}</button>
+                            >{nameA} − {nameB}</button>
                             <button
-                                onClick={() => applySubtraction(bB.id, bA.id)}
-                                title={`"${bA.name}" carves into "${bB.name}"`}
+                                onClick={() => applySubtraction(itemBId, itemAId)}
+                                title={`"${nameA}" carves into "${nameB}"`}
                                 style={{
                                     flex: 1, padding: '7px', fontSize: '0.75rem', fontWeight: 600,
                                     background: 'rgba(255, 140, 50, 0.12)', border: '1px solid rgba(255, 140, 50, 0.4)',
@@ -685,7 +939,7 @@ const ToolsPanel = () => {
                                 }}
                                 onMouseEnter={e => e.target.style.filter = 'brightness(1.2)'}
                                 onMouseLeave={e => e.target.style.filter = ''}
-                            >{bB.name} − {bA.name}</button>
+                            >{nameB} − {nameA}</button>
                         </div>
                     </div>
                 );
@@ -744,7 +998,7 @@ const ToolsPanel = () => {
                     >⌸ Profile</button>
                 </div>
             ) : !hasSelectedPlane && !canShowedgeJoint && (
-                <div className="hint" style={{ marginBottom: '14px' }}>Select a board to add or edit tools.</div>
+                <EpoxyTopPanel />
             )}
 
             {/* ── Tool summaries (when not editing a specific tool) ── */}

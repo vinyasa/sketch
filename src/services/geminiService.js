@@ -175,3 +175,105 @@ User Query: "${query}"
     }
 }
 
+export async function suggestEpoxyLayouts(woodLength, woodWidth) {
+    const SYSTEM_PROMPT = `You are a professional woodworking AI assistant.
+The user has a wood slab with the following dimensions:
+Length: ${woodLength} inches
+Width: ${woodWidth} inches
+
+Suggest 3 distinct options to cut this slab and rearrange the pieces into a new shape (typically for making an epoxy river table or a wider table top).
+For each option, provide:
+1. A descriptive name (e.g., "Classic River Table", "Bookmatched Wide Top", "Cross-Cut Coffee Table").
+2. A detailed 1-2 sentence description explaining how to cut and place the pieces.
+3. The resulting overall table top dimensions (newLength and newWidth in inches).
+4. The coordinate cuts to make. Specify cuts as lines on a normalized grid from x=0 to ${woodLength} and y=0 to ${woodWidth}.
+5. The list of resulting pieces and their placement. Specify each piece's:
+   - id: "piece1", "piece2", etc.
+   - originalBounds: [minX, minY, maxX, maxY] relative to the original slab.
+   - newPosition: [x, y] in the new table coordinate space (where the table center is at (0,0)).
+   - newRotation: rotation angle in degrees (0, 90, 180, or 270).
+
+Respond ONLY with a valid JSON object matching this schema:
+{
+  "options": [
+    {
+      "name": "...",
+      "description": "...",
+      "newLength": 60,
+      "newWidth": 32,
+      "cuts": [
+        {"start": [x1, y1], "end": [x2, y2]}
+      ],
+      "pieces": [
+        {
+          "id": "piece1",
+          "originalBounds": [0, 0, 60, 6],
+          "newPosition": [0, -10],
+          "newRotation": 0
+        },
+        {
+          "id": "piece2",
+          "originalBounds": [0, 6, 60, 12],
+          "newPosition": [0, 10],
+          "newRotation": 180
+        }
+      ]
+    }
+  ]
+}
+
+DO NOT wrap the response in markdown code blocks like \`\`\`json. Return the raw JSON object. Ensure all numbers are floating point or integers. Make sure newPosition represents offset from the center of the target table.`;
+
+    const geminiPayload = {
+        system_instruction: {
+            parts: [{ text: SYSTEM_PROMPT }]
+        },
+        contents: [
+            {
+                role: "user",
+                parts: [{ text: `Generate options for a slab of size ${woodLength}x${woodWidth} inches.` }]
+            }
+        ],
+        generationConfig: {
+            temperature: 0.2,
+            responseMimeType: "application/json"
+        }
+    };
+
+    try {
+        let response;
+        const localApiKey = import.meta.env.VITE_GEMINI_API_KEY;
+
+        if (localApiKey) {
+            response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${localApiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(geminiPayload)
+            });
+        } else {
+            response = await fetch(`${import.meta.env.BASE_URL}api/gemini.php`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: 'gemini-2.5-flash', payload: geminiPayload })
+            });
+        }
+
+        if (!response.ok) {
+            const errBody = await response.text();
+            console.error("Gemini API Error:", response.status, errBody);
+            throw new Error(`Gemini API Error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        
+        if (!rawText) throw new Error("Empty response from AI");
+        
+        return JSON.parse(rawText);
+    } catch (e) {
+        console.error("Failed to suggest layouts:", e);
+        throw e;
+    }
+}
+
+

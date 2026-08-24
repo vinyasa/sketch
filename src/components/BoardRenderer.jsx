@@ -1033,11 +1033,15 @@ const BoardMesh = ({ b, selectedItemIds, toggleSelection, textures, showEdges, c
             emissiveIntensity: isSelected ? (dKeyPressed ? 0.75 : 0.4) : 0,
           };
           if (matDesc.type === 'color') {
+            const isTransparent = b.opacity !== undefined || matDesc.opacity !== undefined;
+            const opacityVal = b.opacity ?? matDesc.opacity ?? 1;
             return (
               <meshStandardMaterial
                 key={matKey}
                 color={matDesc.hex}
                 roughness={0.85}
+                transparent={isTransparent}
+                opacity={opacityVal}
                 {...commonProps}
               />
             );

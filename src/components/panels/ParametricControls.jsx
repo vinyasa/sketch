@@ -55,6 +55,9 @@ const ParametricControls = ({ groupId, meta }) => {
         } else if (meta.builder === 'table-top') {
             const { buildTableTop } = useStore.getState();
             if (buildTableTop) buildTableTop(cfg);
+        } else if (meta.builder === 'cutting-board') {
+            const { buildCuttingBoard } = useStore.getState();
+            if (buildCuttingBoard) buildCuttingBoard(cfg);
         }
 
         const activeSmart = measurements.some(m => m.id.startsWith('smart_') && m.id.endsWith(groupId));
@@ -535,6 +538,19 @@ const ParametricControls = ({ groupId, meta }) => {
                     {params.jointType !== 'butt' && renderInput('tenonSpacing', 'Joint Spacing (in)', 0.5, 2)}
                 </div>
 
+            </>
+        );
+    } else if (meta.builder === 'cutting-board') {
+        controls = (
+            <>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                    {renderInput('width', 'Total Width (X)')}
+                    {renderInput('depth', 'Length (Z)')}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                    {renderInput('thickness', 'Thickness (Y)')}
+                    {renderInput('boardWidth', 'Strip Width')}
+                </div>
             </>
         );
     }
