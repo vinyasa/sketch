@@ -14,6 +14,26 @@ import { getFaceTriangles, getFaceLabel } from '../utils/faceMeasurement';
 import CSGGeometry from './CSGGeometry';
 
 
+const FACE_HOVER_COLOR = '#00ffff';
+const FACE_SELECTED_COLOR = '#0077ff';
+
+const getFacePlaneTransform = (faceStr, size, offset = 0.01) => {
+  let pos = [0, 0, 0], rot = [0, 0, 0];
+  const w = size[0] / 2 + offset;
+  const h = size[1] / 2 + offset;
+  const d = size[2] / 2 + offset;
+  if (faceStr === 'x+') { pos = [w, 0, 0]; rot = [0, Math.PI / 2, 0]; }
+  if (faceStr === 'x-') { pos = [-w, 0, 0]; rot = [0, -Math.PI / 2, 0]; }
+  if (faceStr === 'y+') { pos = [0, h, 0]; rot = [-Math.PI / 2, 0, 0]; }
+  if (faceStr === 'y-') { pos = [0, -h, 0]; rot = [Math.PI / 2, 0, 0]; }
+  if (faceStr === 'z+') { pos = [0, 0, d]; rot = [0, 0, 0]; }
+  if (faceStr === 'z-') { pos = [0, 0, -d]; rot = [0, Math.PI, 0]; }
+
+  const planeW = faceStr.startsWith('x') ? size[2] : size[0];
+  const planeH = faceStr.startsWith('y') ? size[2] : size[1];
+  return { pos, rot, planeW, planeH };
+};
+
 const getSemanticFace = (e, b) => {
   const hasBoxFaces = !b.shape || b.shape === 'taper';
   if (hasBoxFaces && e.faceIndex !== undefined) {
@@ -316,6 +336,7 @@ const BoardMesh = ({ b, selectedItemIds, toggleSelection, textures, showEdges, c
   const meshRef = useRef();
   const measureFaceAnglesActive = useStore(s => s.measureFaceAnglesActive);
   const selectedFaces = useStore(s => s.selectedFaces);
+  const selectedBoardFace = useStore(s => s.selectedBoardFace);
   const measureEdgesActive = useStore(s => s.measureEdgesActive);
   const selectedEdges = useStore(s => s.selectedEdges);
   const dKeyPressed = useStore(s => s.dKeyPressed);
@@ -671,7 +692,7 @@ const BoardMesh = ({ b, selectedItemIds, toggleSelection, textures, showEdges, c
 
           const localFace = getSemanticFace(e, b);
           const faceStr = localFaceToWorld(localFace, b.orientation);
-          toggleSelection(b.id.toString(), e.shiftKey || e.ctrlKey || e.metaKey, faceStr);
+          toggleSelection(b.id.toString(), e.shiftKey || e.ctrlKey || e.metaKey, faceStr, null, localFace);
         }}
         onPointerDown={(e) => {
           // ── Define Plane Mode ──
@@ -1060,73 +1081,96 @@ const BoardMesh = ({ b, selectedItemIds, toggleSelection, textures, showEdges, c
         {showEdges && <Edges scale={1} threshold={15} color={isSelected ? (dKeyPressed ? (isSnapped ? '#22c55e' : '#00f3ff') : '#ffffff') : '#222222'} />}
         {/* Axes helper on the mesh (at board center, not pivot) */}
         {isSelected && <axesHelper args={[Math.max(...b.size) * 0.75 + 2.25]} />}
-        {((isSelected || (constraintTargetMode && constraintTargetMode.active) || measureEdgesActive) && hoveredFaceData && hoveredFaceData.id === b.id.toString()) && (() => {
-          const { hoverType = 'face', hoverKey, cornerPos, edgeStart, edgeEnd } = hoveredFaceData;
-          if (!hoverKey) return null;
+        {(() => {
+          const isFlushSource =
+            constraintTargetMode?.active &&
+            constraintTargetMode.type === 'Flush' &&
+            constraintTargetMode.step === 2 &&
+            constraintTargetMode.sourceId === b.id.toString() &&
+            constraintTargetMode.sourceLocalFace;
+          const activeSelectedFaceStr = isFlushSource
+            ? constraintTargetMode.sourceLocalFace
+            : (isSelected &&
+               selectedItemIds.length === 1 &&
+               selectedBoardFace &&
+               selectedBoardFace.boardId === b.id.toString())
+              ? selectedBoardFace.faceStr
+              : null;
 
-          if (hoverType === 'corner' && cornerPos) {
-            return (
-              <mesh position={cornerPos} raycast={() => null}>
-                <sphereGeometry args={[0.15, 16, 16]} />
-                <meshBasicMaterial color="#00ffff" transparent opacity={0.65} depthTest={false} />
-              </mesh>
-            );
-          }
-
-          if (hoverType === 'edge' && edgeStart && edgeEnd) {
-            return (
-              <Line
-                points={[edgeStart, edgeEnd]}
-                color="#00ffff"
-                lineWidth={3}
-                transparent
-                opacity={0.85}
-                depthTest={false}
-              />
-            );
-          }
-
-          // Fallback to face highlighting
-          const faceStr = hoverKey;
-          let pos = [0, 0, 0], rot = [0, 0, 0];
-          const w = b.size[0] / 2 + 0.01;
-          const h = b.size[1] / 2 + 0.01;
-          const d = b.size[2] / 2 + 0.01;
-          if (faceStr === 'x+') { pos = [w, 0, 0]; rot = [0, Math.PI / 2, 0]; }
-          if (faceStr === 'x-') { pos = [-w, 0, 0]; rot = [0, -Math.PI / 2, 0]; }
-          if (faceStr === 'y+') { pos = [0, h, 0]; rot = [-Math.PI / 2, 0, 0]; }
-          if (faceStr === 'y-') { pos = [0, -h, 0]; rot = [Math.PI / 2, 0, 0]; }
-          if (faceStr === 'z+') { pos = [0, 0, d]; rot = [0, 0, 0]; }
-          if (faceStr === 'z-') { pos = [0, 0, -d]; rot = [0, Math.PI, 0]; }
-          
-          let planeW = faceStr.startsWith('x') ? b.size[2] : b.size[0];
-          let planeH = faceStr.startsWith('y') ? b.size[2] : b.size[1];
-          if (faceStr.startsWith('x')) planeH = b.size[1];
-          if (faceStr.startsWith('z')) planeH = b.size[1];
-
-          const tooltipLabel = faceLabels[faceStr] || faceStr;
+          const isHovering =
+            (isSelected || (constraintTargetMode && constraintTargetMode.active) || measureEdgesActive) &&
+            hoveredFaceData &&
+            hoveredFaceData.id === b.id.toString();
 
           return (
-            <group>
-              <mesh position={pos} rotation={rot} raycast={() => null}>
-                <planeGeometry args={[planeW, planeH]} />
-                <meshBasicMaterial color="#00ffff" transparent opacity={0.4} depthTest={false} side={THREE.DoubleSide} />
-              </mesh>
-              <Html position={pos} center style={{ pointerEvents: 'none', zIndex: 10 }}>
-                <div style={{
-                  background: 'rgba(0, 0, 0, 0.75)',
-                  color: 'white',
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                  fontSize: '0.8rem',
-                  fontWeight: 'bold',
-                  whiteSpace: 'nowrap',
-                  boxShadow: '0 2px 4px rgba(0,0,0,0.5)'
-                }}>
-                  {tooltipLabel}
-                </div>
-              </Html>
-            </group>
+            <>
+              {activeSelectedFaceStr && (() => {
+                const { pos, rot, planeW, planeH } = getFacePlaneTransform(activeSelectedFaceStr, b.size, 0.012);
+                return (
+                  <mesh position={pos} rotation={rot} raycast={() => null}>
+                    <planeGeometry args={[planeW, planeH]} />
+                    <meshBasicMaterial color={FACE_SELECTED_COLOR} transparent opacity={0.55} depthTest={false} side={THREE.DoubleSide} />
+                  </mesh>
+                );
+              })()}
+              {isHovering && (() => {
+                const { hoverType = 'face', hoverKey, cornerPos, edgeStart, edgeEnd } = hoveredFaceData;
+                if (!hoverKey) return null;
+
+                if (hoverType === 'corner' && cornerPos) {
+                  return (
+                    <mesh position={cornerPos} raycast={() => null}>
+                      <sphereGeometry args={[0.15, 16, 16]} />
+                      <meshBasicMaterial color={FACE_HOVER_COLOR} transparent opacity={0.65} depthTest={false} />
+                    </mesh>
+                  );
+                }
+
+                if (hoverType === 'edge' && edgeStart && edgeEnd) {
+                  return (
+                    <Line
+                      points={[edgeStart, edgeEnd]}
+                      color={FACE_HOVER_COLOR}
+                      lineWidth={3}
+                      transparent
+                      opacity={0.85}
+                      depthTest={false}
+                    />
+                  );
+                }
+
+                // Fallback to face highlighting
+                const faceStr = hoverKey;
+                const { pos, rot, planeW, planeH } = getFacePlaneTransform(faceStr, b.size, 0.01);
+                const isSameAsSelected = faceStr === activeSelectedFaceStr;
+                const tooltipLabel = (faceLabels[faceStr] || faceStr) + (isSameAsSelected ? ' (selected)' : '');
+
+                return (
+                  <group>
+                    {!isSameAsSelected && (
+                      <mesh position={pos} rotation={rot} raycast={() => null}>
+                        <planeGeometry args={[planeW, planeH]} />
+                        <meshBasicMaterial color={FACE_HOVER_COLOR} transparent opacity={0.4} depthTest={false} side={THREE.DoubleSide} />
+                      </mesh>
+                    )}
+                    <Html position={pos} center style={{ pointerEvents: 'none', zIndex: 10 }}>
+                      <div style={{
+                        background: 'rgba(0, 0, 0, 0.75)',
+                        color: 'white',
+                        padding: '4px 8px',
+                        borderRadius: '6px',
+                        fontSize: '0.8rem',
+                        fontWeight: 'bold',
+                        whiteSpace: 'nowrap',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.5)'
+                      }}>
+                        {tooltipLabel}
+                      </div>
+                    </Html>
+                  </group>
+                );
+              })()}
+            </>
           );
         })()}
         {/* ── Hardware attachments ─────────────────────────────────────────── */}

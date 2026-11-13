@@ -9,7 +9,8 @@ import {
   buildDadoTool,
   buildBlindHoleTool,
   buildMiterTool,
-  buildEdgeProfileTool
+  buildEdgeProfileTool,
+  buildSubtractCutterGeometry
 } from '../utils/geometryBuilders';
 
 const csgEvaluator = new Evaluator();
@@ -86,31 +87,7 @@ const CSGGeometry = ({ b }) => {
         try {
           let opBrush;
           if (op.type === 'subtract') {
-            // ── Boolean subtract: rebuild cutter from snapshot ──────────
-            const cs = op.cutterSize;
-            let cutterGeo;
-            if (op.cutterShape === 'cylinder') {
-              const cAxis = op.cutterCylinder?.axis || 'y';
-              const cAxisIdx = cAxis === 'x' ? 0 : cAxis === 'z' ? 2 : 1;
-              const cDim1 = cs[(cAxisIdx + 1) % 3];
-              const cDim2 = cs[(cAxisIdx + 2) % 3];
-              const cRadius = Math.min(cDim1, cDim2) / 2;
-              const cHeight = cs[cAxisIdx];
-              cutterGeo = new THREE.CylinderGeometry(cRadius, cRadius, cHeight, 64, 1);
-              if (cAxis === 'x') cutterGeo.rotateZ(Math.PI / 2);
-              if (cAxis === 'z') cutterGeo.rotateX(Math.PI / 2);
-            } else if (op.cutterShape === 'taper' && op.cutterTaper) {
-              const { angleLeft, angleRight, angleFront, angleBack } = normalizeTaper(op.cutterTaper);
-              cutterGeo = buildTaperGeometry(cs[0], cs[1], cs[2], angleLeft, angleRight, angleFront, angleBack);
-            } else {
-              cutterGeo = new THREE.BoxGeometry(cs[0], cs[1], cs[2]);
-            }
-            // Apply the stored relative transform (positions cutter in target's local space)
-            if (op.relativeMatrix) {
-              const m = new THREE.Matrix4().fromArray(op.relativeMatrix);
-              cutterGeo.applyMatrix4(m);
-            }
-            opBrush = new Brush(cutterGeo);
+            opBrush = new Brush(buildSubtractCutterGeometry(b.size, op));
             opBrush.updateMatrixWorld();
           } else if (op.type === 'miter') {
             opBrush = new Brush(buildMiterTool(b.size, op));

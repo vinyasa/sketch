@@ -258,14 +258,15 @@ export const buildDadoTool = (size, op) => {
   const widthAxis = dirAxis === faceAxes[0] ? faceAxes[1] : faceAxes[0];
 
   const channelLength = (op.length ?? 0) <= 0 ? size[dirAxis] + 2 : op.length;
+  const EPS = 0.01;
 
   const boxSize = [0, 0, 0];
   boxSize[dirAxis] = channelLength;
   boxSize[widthAxis] = width;
-  boxSize[depthAxis] = depth;
+  boxSize[depthAxis] = depth + EPS;
 
   const pos = [0, 0, 0];
-  pos[depthAxis] = sign * (size[depthAxis] / 2 - depth / 2);
+  pos[depthAxis] = sign * (size[depthAxis] / 2 - (depth - EPS) / 2);
   pos[widthAxis] = offset;
   pos[dirAxis] = lengthOffset;
 
@@ -288,18 +289,126 @@ export const buildBlindHoleTool = (size, op) => {
   const spanFaceAxis = size[fa0] >= size[fa1] ? fa0 : fa1;
   const thicknessFaceAxis = spanFaceAxis === fa0 ? fa1 : fa0;
 
-  const cyl = new THREE.CylinderGeometry(radius, radius, depth, 32);
+  const EPS = 0.01;
+  const cyl = new THREE.CylinderGeometry(radius, radius, depth + EPS, 32);
 
   if (depthAxis === 0) cyl.rotateZ(Math.PI / 2);
   else if (depthAxis === 2) cyl.rotateX(Math.PI / 2);
 
   const pos = [0, 0, 0];
-  pos[depthAxis] = sign * (size[depthAxis] / 2 - depth / 2);
+  pos[depthAxis] = sign * (size[depthAxis] / 2 - (depth - EPS) / 2);
   pos[spanFaceAxis] = offset;
   pos[thicknessFaceAxis] = offsetY;
 
   cyl.translate(pos[0], pos[1], pos[2]);
   return cyl;
+};
+
+/**
+ * Builds the cutter geometry for a `subtract` operation in the target board's
+ * local space. Any cutter face that is coplanar with (and facing the same
+ * outward direction as) one of the target board's bounding faces is pushed
+ * outward by a small epsilon so `three-bvh-csg` does not leave a thin "skin"
+ * from floating-point rounding, while interior cut faces remain exact.
+ */
+export const buildSubtractCutterGeometry = (targetSize, op) => {
+  const cs = op.cutterSize;
+  const m = op.relativeMatrix ? new THREE.Matrix4().fromArray(op.relativeMatrix) : null;
+
+  const EPS = 0.005;
+  const COPLANAR_TOL = 2e-3;
+  const NORMAL_TOL = 0.999;
+
+  // Detect which local cutter faces (axis 0..2, sign -1/+1) are coplanar with a target face
+  const padNeg = [0, 0, 0];
+  const padPos = [0, 0, 0];
+
+  if (m && targetSize) {
+    const localCenter = new THREE.Vector3();
+    const localNormal = new THREE.Vector3();
+
+    for (let axis = 0; axis < 3; axis++) {
+      for (const sign of [-1, 1]) {
+        localCenter.set(0, 0, 0).setComponent(axis, sign * (cs[axis] / 2));
+        localNormal.set(0, 0, 0).setComponent(axis, sign);
+
+        const targetPt = localCenter.clone().applyMatrix4(m);
+        const targetNormal = localNormal.clone().transformDirection(m);
+
+        let isCoplanar = false;
+        for (let tAxis = 0; tAxis < 3; tAxis++) {
+          for (const tSign of [-1, 1]) {
+            if (
+              targetNormal.getComponent(tAxis) * tSign > NORMAL_TOL &&
+              Math.abs(targetPt.getComponent(tAxis) - tSign * (targetSize[tAxis] / 2)) < COPLANAR_TOL
+            ) {
+              isCoplanar = true;
+              break;
+            }
+          }
+          if (isCoplanar) break;
+        }
+
+        if (isCoplanar) {
+          if (sign > 0) padPos[axis] = EPS;
+          else padNeg[axis] = EPS;
+        }
+      }
+    }
+  }
+
+  let cutterGeo;
+  if (op.cutterShape === 'cylinder') {
+    const cAxis = op.cutterCylinder?.axis || 'y';
+    const cAxisIdx = cAxis === 'x' ? 0 : cAxis === 'z' ? 2 : 1;
+    const cDim1 = cs[(cAxisIdx + 1) % 3];
+    const cDim2 = cs[(cAxisIdx + 2) % 3];
+    const cRadius = Math.min(cDim1, cDim2) / 2;
+    const cHeight = cs[cAxisIdx] + padNeg[cAxisIdx] + padPos[cAxisIdx];
+    cutterGeo = new THREE.CylinderGeometry(cRadius, cRadius, cHeight, 64, 1);
+    if (cAxis === 'x') cutterGeo.rotateZ(Math.PI / 2);
+    if (cAxis === 'z') cutterGeo.rotateX(Math.PI / 2);
+    const shift = (padPos[cAxisIdx] - padNeg[cAxisIdx]) / 2;
+    if (shift !== 0) {
+      const t = [0, 0, 0];
+      t[cAxisIdx] = shift;
+      cutterGeo.translate(t[0], t[1], t[2]);
+    }
+  } else if (op.cutterShape === 'taper' && op.cutterTaper) {
+    const { angleLeft, angleRight, angleFront, angleBack } = normalizeTaper(op.cutterTaper);
+    cutterGeo = buildTaperGeometry(cs[0], cs[1], cs[2], angleLeft, angleRight, angleFront, angleBack);
+    const posAttr = cutterGeo.getAttribute('position');
+    if (posAttr) {
+      for (let i = 0; i < posAttr.count; i++) {
+        for (let axis = 0; axis < 3; axis++) {
+          const val = posAttr.getComponent(i, axis);
+          if (padPos[axis] > 0 && val > cs[axis] / 2 - COPLANAR_TOL) {
+            posAttr.setComponent(i, axis, val + padPos[axis]);
+          } else if (padNeg[axis] > 0 && val < -cs[axis] / 2 + COPLANAR_TOL) {
+            posAttr.setComponent(i, axis, val - padNeg[axis]);
+          }
+        }
+      }
+      posAttr.needsUpdate = true;
+    }
+  } else {
+    cutterGeo = new THREE.BoxGeometry(
+      cs[0] + padNeg[0] + padPos[0],
+      cs[1] + padNeg[1] + padPos[1],
+      cs[2] + padNeg[2] + padPos[2],
+    );
+    const sx = (padPos[0] - padNeg[0]) / 2;
+    const sy = (padPos[1] - padNeg[1]) / 2;
+    const sz = (padPos[2] - padNeg[2]) / 2;
+    if (sx !== 0 || sy !== 0 || sz !== 0) {
+      cutterGeo.translate(sx, sy, sz);
+    }
+  }
+
+  if (m) {
+    cutterGeo.applyMatrix4(m);
+  }
+  return cutterGeo;
 };
 
 export const buildMiterTool = (size, op) => {

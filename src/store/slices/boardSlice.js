@@ -3,6 +3,7 @@ import { computeWorldAABB, collectChildBoards } from '../../utils/sceneGraph';
 import { propagateMove, checkConstraintConflict, solveFlushSnap, faceToAxis } from '../../utils/constraintSolver';
 import { WOOD_CATALOGUE, PAINT_PALETTE } from '../../utils/materialCatalogue';
 import { calculateBoardCuts } from '../../utils/miterSawCalculator';
+import { computeMoveFaceUpdate } from '../../utils/boardOperations';
 
 export const createBoardSlice = (set, get) => ({
   miterSawCuts: null,
@@ -132,7 +133,7 @@ export const createBoardSlice = (set, get) => ({
       setRecentColors(updated);
     }
   },
-  toggleSelection: (id, isMulti, faceStr = null, source = null) => {
+  toggleSelection: (id, isMulti, faceStr = null, source = null, localFace = null) => {
     const {
       constraintTargetMode,
       setConstraintTargetMode,
@@ -144,6 +145,8 @@ export const createBoardSlice = (set, get) => ({
       setBoards,
       selectedItemIds,
       setSelectedItemIds,
+      selectedBoardFace,
+      setSelectedBoardFace,
       showToast,
       addRecordedStep
     } = get();
@@ -195,7 +198,8 @@ export const createBoardSlice = (set, get) => ({
         setConstraintTargetMode({
           ...constraintTargetMode,
           step: 2,
-          sourceFace: faceStr
+          sourceFace: faceStr,
+          sourceLocalFace: localFace || faceStr
         });
       } else if (constraintTargetMode.step === 2) {
         if (strId === constraintTargetMode.sourceId) return;
@@ -256,6 +260,15 @@ export const createBoardSlice = (set, get) => ({
             `*   Click the **${faceStr}** face on \`${boardB.name}\` to align them.`
           );
         }
+      }
+      return;
+    }
+
+    if (!isMulti && source !== 'outliner' && selectedItemIds.length === 1 && selectedItemIds[0] === strId && localFace) {
+      if (selectedBoardFace?.boardId === strId && selectedBoardFace?.faceStr === localFace) {
+        setSelectedBoardFace(null);
+      } else {
+        setSelectedBoardFace({ boardId: strId, faceStr: localFace });
       }
       return;
     }
@@ -576,6 +589,51 @@ export const createBoardSlice = (set, get) => ({
         return b;
       }));
     }
+  },
+  // ─── Extend or reduce a board by moving a single selected face ─────────
+  moveBoardFace: (boardId, faceStr, signedDelta) => {
+    const {
+      pushHistory,
+      boards,
+      setBoards,
+      units,
+      showToast,
+      addRecordedStep
+    } = get();
+    const targetBoard = boards.find(b => b.id.toString() === boardId.toString());
+    if (!targetBoard) return;
+
+    const update = computeMoveFaceUpdate(targetBoard, faceStr, signedDelta);
+    if (!update || update.actualDelta === 0) {
+      if (update?.wasClamped) {
+        const minLabel = units === 'metric' ? `${(0.0625 * 25.4).toFixed(1)} mm` : '0.0625"';
+        showToast(`⚠️ Board size clamped to safe limit (${minLabel} min)`);
+      }
+      return;
+    }
+
+    pushHistory();
+
+    if (update.wasClamped) {
+      const unitLabel = units === 'metric' ? 'mm' : 'in';
+      const axisIdx = faceStr[0] === 'x' ? 0 : faceStr[0] === 'y' ? 1 : 2;
+      const displayVal = units === 'metric' ? (update.size[axisIdx] * 25.4).toFixed(1) : update.size[axisIdx].toFixed(3);
+      showToast(`⚠️ Size clamped to safe limit of ${displayVal} ${unitLabel}`);
+    }
+
+    if (addRecordedStep) {
+      const faceNames = { 'x+': 'Right (X+)', 'x-': 'Left (X-)', 'y+': 'Top (Y+)', 'y-': 'Bottom (Y-)', 'z+': 'Front (Z+)', 'z-': 'Back (Z-)' };
+      const actionWord = update.actualDelta > 0 ? 'Extend' : 'Reduce';
+      const mag = Math.abs(update.actualDelta);
+      const magStr = units === 'metric' ? `${(mag * 25.4).toFixed(1)} mm` : `${parseFloat(mag.toFixed(4))}"`;
+      addRecordedStep(`In the Inspector Panel for \`${targetBoard.name || 'Component'}\`, ${actionWord.toLowerCase()} **${faceNames[faceStr] || faceStr}** face by ${magStr}.`);
+    }
+
+    setBoards(boards.map(b =>
+      b.id.toString() === boardId.toString()
+        ? { ...b, size: update.size, position: update.position }
+        : b
+    ));
   },
   // ─── Apply incremental rotation to a board (quaternion math) ──────────────
   // Applies rotation exactly along the board's LOCAL axis, avoiding gimbal lock.

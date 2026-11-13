@@ -1073,17 +1073,34 @@ const useStore = create((set, get) => ({
     set({ constraints: typeof v === "function" ? v(get().constraints) : v }),
 
   selectedItemIds: [],
-  setSelectedItemIds: (v) =>
+  setSelectedItemIds: (v) => {
+    const nextIds = typeof v === "function" ? v(get().selectedItemIds) : v;
+    const { selectedBoardFace } = get();
+    const keepFace =
+      selectedBoardFace &&
+      nextIds.length === 1 &&
+      nextIds[0] === selectedBoardFace.boardId;
     set({
-      selectedItemIds: typeof v === "function" ? v(get().selectedItemIds) : v,
+      selectedItemIds: nextIds,
+      ...(keepFace ? {} : { selectedBoardFace: null }),
+    });
+  },
+
+  selectedBoardFace: null,
+  setSelectedBoardFace: (v) =>
+    set({
+      selectedBoardFace:
+        typeof v === "function" ? v(get().selectedBoardFace) : v,
     }),
 
   constraintTargetMode: null,
-  setConstraintTargetMode: (v) =>
+  setConstraintTargetMode: (v) => {
+    const next = typeof v === "function" ? v(get().constraintTargetMode) : v;
     set({
-      constraintTargetMode:
-        typeof v === "function" ? v(get().constraintTargetMode) : v,
-    }),
+      constraintTargetMode: next,
+      ...(next?.active ? { selectedBoardFace: null } : {}),
+    });
+  },
 
   // ── 2D: History (Undo/Redo) ───────────────────────────────────────────────
   history: [],

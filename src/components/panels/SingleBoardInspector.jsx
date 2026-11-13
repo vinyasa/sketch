@@ -36,6 +36,8 @@ const SingleBoardInspector = ({ selectedBoard }) => {
     const [cloneMode, setCloneMode] = useState('local');
     const [rotationStep, setRotationStep] = useState(5.0);
     const [alignmentsOpen, setAlignmentsOpen] = useState(false);
+    const [faceMoveDirection, setFaceMoveDirection] = useState('extend');
+    const [faceMoveAmount, setFaceMoveAmount] = useState(1);
 
     const {
         boards, groups, selectedItemIds, constraints, units,
@@ -43,6 +45,7 @@ const SingleBoardInspector = ({ selectedBoard }) => {
         dropBoardToFloor, handleComponentDelete,
         toggleConstraint, removeConstraint,
         constraintTargetMode, setConstraintTargetMode,
+        selectedBoardFace, setSelectedBoardFace, moveBoardFace,
         setShowToolsPanel,
         removeHardware, updateHardware, selectedHardwareId, setSelectedHardwareId,
         updateSelectedBoards, addRecordedStep,
@@ -57,12 +60,19 @@ const SingleBoardInspector = ({ selectedBoard }) => {
         }
     }, [selectedItemIds, constraintTargetMode, setConstraintTargetMode]);
 
-    // Escape key cancels constraint mode
+    // Escape key cancels constraint mode or clears face selection
     useEffect(() => {
-        const onKey = (e) => { if (e.key === 'Escape' && constraintTargetMode?.active) setConstraintTargetMode(null); };
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return;
+            if (constraintTargetMode?.active) {
+                setConstraintTargetMode(null);
+            } else if (selectedBoardFace) {
+                setSelectedBoardFace(null);
+            }
+        };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [constraintTargetMode, setConstraintTargetMode]);
+    }, [constraintTargetMode, setConstraintTargetMode, selectedBoardFace, setSelectedBoardFace]);
 
 
 
@@ -219,6 +229,142 @@ const SingleBoardInspector = ({ selectedBoard }) => {
                     }).join(' · ')}
                 </div>
             </div>
+
+            {selectedBoardFace && selectedBoardFace.boardId === selectedBoard.id.toString() && (() => {
+                const faceStr = selectedBoardFace.faceStr;
+                const faceNames = {
+                    'x+': 'Right (X+)',
+                    'x-': 'Left (X-)',
+                    'y+': 'Top (Y+)',
+                    'y-': 'Bottom (Y-)',
+                    'z+': 'Front (Z+)',
+                    'z-': 'Back (Z-)',
+                };
+                const faceLabel = faceNames[faceStr] || faceStr;
+                const axisIdx = faceStr[0] === 'x' ? 0 : faceStr[0] === 'y' ? 1 : 2;
+                const axisLetter = ['X', 'Y', 'Z'][axisIdx];
+                const signedDelta = faceMoveDirection === 'extend' ? faceMoveAmount : -faceMoveAmount;
+                const isExtending = signedDelta > 0;
+                const currentAxisSize = selectedBoard.size[axisIdx];
+                const nextAxisSize = Math.max(0.0625, Math.min(1000, currentAxisSize + signedDelta));
+                const fmtUnit = (inches) => units === 'metric'
+                    ? `${fmt4(inches * 25.4)}mm`
+                    : `${fmt4(inches)}"`;
+
+                const handleApplyFaceMove = () => {
+                    if (!signedDelta || isNaN(signedDelta)) return;
+                    moveBoardFace(selectedBoard.id, faceStr, signedDelta);
+                };
+
+                return (
+                    <div className="inspector-card" style={{ borderColor: 'rgba(0, 119, 255, 0.45)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                            <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <span style={{
+                                    display: 'inline-block',
+                                    width: '10px',
+                                    height: '10px',
+                                    borderRadius: '2px',
+                                    backgroundColor: '#0077ff',
+                                    border: '1px solid rgba(255,255,255,0.4)'
+                                }} />
+                                Move Face — {faceLabel}
+                            </h4>
+                            <button
+                                className="nav-btn"
+                                onClick={() => setSelectedBoardFace(null)}
+                                title="Clear face selection (Esc)"
+                                style={{ padding: '1px 6px', fontSize: '0.75rem', lineHeight: 1.2 }}
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
+                            <button
+                                className="nav-btn"
+                                onClick={() => setFaceMoveDirection('extend')}
+                                style={{
+                                    flex: 1,
+                                    padding: '4px 0',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    backgroundColor: faceMoveDirection === 'extend' ? 'rgba(52, 199, 89, 0.22)' : 'transparent',
+                                    color: faceMoveDirection === 'extend' ? '#34c759' : 'var(--text-main)',
+                                    border: `1px solid ${faceMoveDirection === 'extend' ? '#34c759' : 'var(--border-color)'}`,
+                                }}
+                            >
+                                + Extend
+                            </button>
+                            <button
+                                className="nav-btn"
+                                onClick={() => setFaceMoveDirection('reduce')}
+                                style={{
+                                    flex: 1,
+                                    padding: '4px 0',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    backgroundColor: faceMoveDirection === 'reduce' ? 'rgba(255, 149, 0, 0.22)' : 'transparent',
+                                    color: faceMoveDirection === 'reduce' ? '#ff9500' : 'var(--text-main)',
+                                    border: `1px solid ${faceMoveDirection === 'reduce' ? '#ff9500' : 'var(--border-color)'}`,
+                                }}
+                            >
+                                − Reduce
+                            </button>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                Distance ({units === 'metric' ? 'mm' : 'in'}):
+                            </span>
+                            <NumericInput
+                                step={units === 'metric' ? '1' : '0.125'}
+                                value={units === 'metric' ? fmt4(faceMoveAmount * 25.4) : fmt4(faceMoveAmount)}
+                                onChange={val => setFaceMoveAmount(units === 'metric' ? val / 25.4 : val)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleApplyFaceMove();
+                                    }
+                                }}
+                                style={{
+                                    width: '72px',
+                                    padding: '4px 6px',
+                                    background: 'var(--bg-color)',
+                                    color: 'var(--text-main)',
+                                    border: '1px solid var(--border-color)',
+                                    borderRadius: '4px',
+                                }}
+                            />
+                            <button
+                                className="primary-btn"
+                                onClick={handleApplyFaceMove}
+                                disabled={!signedDelta}
+                                style={{ flex: 1, padding: '5px 8px', fontSize: '0.82rem', opacity: signedDelta ? 1 : 0.5 }}
+                            >
+                                Apply
+                            </button>
+                        </div>
+
+                        <div
+                            className="hint"
+                            style={{
+                                marginTop: '6px',
+                                fontSize: '0.74rem',
+                                color: signedDelta === 0
+                                    ? 'var(--text-muted)'
+                                    : isExtending
+                                        ? '#34c759'
+                                        : '#ff9500',
+                            }}
+                        >
+                            {signedDelta === 0
+                                ? 'Enter a non-zero distance to extend or reduce.'
+                                : `${isExtending ? '→ Extends' : '← Reduces'} ${faceLabel} ${isExtending ? 'outward' : 'inward'} by ${fmtUnit(Math.abs(signedDelta))} (${axisLetter}: ${fmtUnit(currentAxisSize)} → ${fmtUnit(nextAxisSize)})`}
+                        </div>
+                    </div>
+                );
+            })()}
 
             <div className="inspector-card">
                 <h4>Position ({units === 'metric' ? 'mm' : 'in'})</h4>
