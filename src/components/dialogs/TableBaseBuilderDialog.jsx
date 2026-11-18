@@ -2,9 +2,10 @@ import React from 'react';
 import useStore from '../../store/useStore';
 import { parseNum } from '../../utils/units';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const TableBaseBuilderDialog = () => {
-    const { tableBaseDialog: dialog, setTableBaseDialog: setDialog, buildTableBase, units } = useStore();
+    const { tableBaseDialog: dialog, setTableBaseDialog: setDialog, buildTableBase, units, defaultMaterial } = useStore();
     if (!dialog) return null;
 
     const isMetric = units === 'metric';
@@ -59,7 +60,13 @@ const TableBaseBuilderDialog = () => {
 
     const handleBuild = () => {
         if (!valid) return;
-        if (buildTableBase) buildTableBase(dialog);
+        if (buildTableBase) {
+            buildTableBase({
+                ...dialog,
+                material: dialog.material || defaultMaterial || 'pine',
+                lumberType: 'solid',
+            });
+        }
         setDialog(null);
     };
 
@@ -181,6 +188,12 @@ const TableBaseBuilderDialog = () => {
                         </div>
                     )}
                 </div>
+
+                <BuilderMaterialControls
+                    material={dialog.material || defaultMaterial || 'pine'}
+                    onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                    showLumberType={false}
+                />
 
                 {/* Action Buttons */}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>

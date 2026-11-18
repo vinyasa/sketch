@@ -397,12 +397,12 @@ export function generateDrawers(cfg, boards, groups, defaultMaterial) {
     const drawerBoards = [bLeft, bRight, bFront, bBack, bBot, bFace, bSlideL, bSlideR].map(b => {
       const isFace = b.name === 'Face';
       const isSlide = b.name.includes('Slide');
-      const defaultLumberType = isFace ? 'solid' : (isSlide ? 'solid' : 'plywood');
+      const defaultLumberType = isFace ? 'solid' : (isSlide ? 'solid' : (cfg.lumberType || 'plywood'));
       
       return {
         ...b,
         position: [b.position[0] + offset[0], b.position[1] + offset[1], b.position[2] + offset[2]],
-        material: b.material || defaultMaterial,
+        material: b.material || cfg.material || defaultMaterial || 'pine',
         joint: 'None',
         shape: 'box',
         lumberType: defaultLumberType,

@@ -2,9 +2,10 @@ import React from 'react';
 import useStore from '../../store/useStore';
 import { parseNum } from '../../utils/units';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const BoxBuilderDialog = () => {
-    const { boxDialog: dialog, setBoxDialog: setDialog, buildBox, units } = useStore();
+    const { boxDialog: dialog, setBoxDialog: setDialog, buildBox, units, defaultMaterial } = useStore();
     if (!dialog) return null;
 
     const isMetric = units === 'metric';
@@ -55,7 +56,13 @@ const BoxBuilderDialog = () => {
 
     const handleBuild = () => {
         if (!valid) return;
-        if (buildBox) buildBox(dialog);
+        if (buildBox) {
+            buildBox({
+                ...dialog,
+                material: dialog.material || defaultMaterial || 'pine',
+                lumberType: dialog.lumberType || 'plywood',
+            });
+        }
         setDialog(null);
     };
 
@@ -147,6 +154,13 @@ const BoxBuilderDialog = () => {
                         </div>
                     </div>
                 </div>
+
+                <BuilderMaterialControls
+                    material={dialog.material || defaultMaterial || 'pine'}
+                    onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                    lumberType={dialog.lumberType || 'plywood'}
+                    onLumberTypeChange={(lumberType) => setDialog(p => ({ ...p, lumberType }))}
+                />
 
                 {/* Panel Summary */}
                 <div className="inspector-card" style={{ margin: 0, background: valid ? 'rgba(60,200,90,0.06)' : 'rgba(255,59,48,0.06)', border: valid ? '1px solid rgba(60,200,90,0.2)' : '1px solid rgba(255,59,48,0.3)' }}>

@@ -2,11 +2,12 @@ import React from 'react';
 import useStore from '../../store/useStore';
 import { parseNum } from '../../utils/units';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const roundDownTo1_8 = (val) => Math.floor(val * 8) / 8;
 
 const DrawerBuilderDialog = () => {
-    const { drawerDialog: dialog, setDrawerDialog: setDialog, buildDrawers, selectedItemIds, groups, boards, units } = useStore();
+    const { drawerDialog: dialog, setDrawerDialog: setDialog, buildDrawers, selectedItemIds, groups, boards, units, defaultMaterial } = useStore();
 
     const isMetric = units === 'metric';
 
@@ -38,11 +39,11 @@ const DrawerBuilderDialog = () => {
     const D_in = parseNum(dialog.depth, 20);
     const slideWidth_in = parseNum(dialog.slideWidth, 0.5);
     const topClearance_in = parseNum(dialog.topClearance, 1.0);
-    
+
     const thicknessBox_in = parseNum(dialog.thicknessBox, 0.5);
     const thicknessBottom_in = parseNum(dialog.thicknessBottom, 0.25);
     const thicknessFace_in = parseNum(dialog.thicknessFace, 0.75);
-    
+
     const faceStyle = dialog.faceStyle ?? 'inset';
     const overlayAmount_in = parseNum(dialog.overlayAmount, 0.5);
     const reveal_in = dialog ? parseNum(dialog.reveal, 0.375) : 0.375;
@@ -93,7 +94,7 @@ const DrawerBuilderDialog = () => {
         tSide = parseNum(cabParams.thicknessSide, 0.75);
         tTB = parseNum(cabParams.thicknessTB, 0.75);
     }
-    
+
     let slotHeights_in = dialog.slotHeights || [];
     if (slotHeights_in.length !== count) {
         const share_in = roundDownUnit(totalSlotH_in / count);
@@ -112,18 +113,18 @@ const DrawerBuilderDialog = () => {
         : Math.max(2, Math.floor((D_in - 1.0) / 2) * 2);
     const boxD_in = parseNum(dialog.boxDepth, defaultBoxDepth_in);
     const faceW_in = faceStyle === 'inset' ? W_in - 2 * gap_in : W_in + 2 * (tSide - reveal_in);
-    
+
     const boxW = isMetric ? boxW_in * 25.4 : boxW_in;
     const defaultBoxDepth = isMetric ? defaultBoxDepth_in * 25.4 : defaultBoxDepth_in;
     const boxD = isMetric ? boxD_in * 25.4 : boxD_in;
     const faceW = isMetric ? faceW_in * 25.4 : faceW_in;
 
     const valid = W_in > 2 * slideWidth_in + 2 * thicknessBox_in &&
-                  count > 0 &&
-                  leftoverGap_in >= -0.0001 &&
-                  boxD_in > 0 &&
-                  boxD_in <= D_in &&
-                  slotHeights_in.every(h => h - topClearance_in > (isMetric ? 12.5 / 25.4 : 0.5));
+        count > 0 &&
+        leftoverGap_in >= -0.0001 &&
+        boxD_in > 0 &&
+        boxD_in <= D_in &&
+        slotHeights_in.every(h => h - topClearance_in > (isMetric ? 12.5 / 25.4 : 0.5));
 
     let cabOpeningWidth_in = 0;
     let cabOpeningHeight_in = 0;
@@ -139,7 +140,7 @@ const DrawerBuilderDialog = () => {
         isCabinetSelected = true;
         cabName = selectedCabinet.name || cabinetId;
         const cabParams = selectedCabinet.meta?.params || {};
-        
+
         const cabW_in = parseNum(cabParams.width, 24);
         const cabH_in = parseNum(cabParams.height, 30);
         const cabD_in = parseNum(cabParams.depth, 14);
@@ -147,7 +148,7 @@ const DrawerBuilderDialog = () => {
         const cabtSide_in = parseNum(cabParams.thicknessSide, 0.75);
         const cabtBack_in = parseNum(cabParams.thicknessBack, 0.25);
         const cabCoreDepth_in = cabD_in - cabtBack_in;
-        
+
         cabOpeningWidth_in = cabW_in - 2 * cabtSide_in;
         cabOpeningHeight_in = cabH_in - 2 * cabtTB_in;
         cabOpeningDepth_in = cabCoreDepth_in;
@@ -155,7 +156,7 @@ const DrawerBuilderDialog = () => {
         cabOpeningWidth = isMetric ? parseFloat((cabOpeningWidth_in * 25.4).toFixed(1)) : cabOpeningWidth_in;
         cabOpeningHeight = isMetric ? parseFloat((cabOpeningHeight_in * 25.4).toFixed(1)) : cabOpeningHeight_in;
         cabOpeningDepth = isMetric ? parseFloat((cabOpeningDepth_in * 25.4).toFixed(1)) : cabOpeningDepth_in;
-        
+
         willFit = W_in <= cabOpeningWidth_in + 0.01 && H_in <= cabOpeningHeight_in + 0.01 && D_in <= cabOpeningDepth_in + 0.01;
     }
 
@@ -184,6 +185,8 @@ const DrawerBuilderDialog = () => {
         if (!valid) return;
         const fullCfg = {
             ...dialog,
+            material: dialog.material || defaultMaterial || 'pine',
+            lumberType: dialog.lumberType || 'plywood',
             width: W_in,
             height: H_in,
             depth: D_in,
@@ -232,11 +235,11 @@ const DrawerBuilderDialog = () => {
                             borderRadius: '8px', fontSize: '0.75rem', color: '#34c759',
                             lineHeight: 1.4
                         }}>
-                            <strong>✓ Cabinet Group Selected ("{cabName}")</strong><br/>
+                            <strong>✓ Cabinet Group Selected ("{cabName}")</strong><br />
                             The drawer stack is pre-populated to fit perfectly inside the selected cabinet's opening ({fmt(cabOpeningWidth)}{unitLabel} × {fmt(cabOpeningHeight)}{unitLabel} × {fmt(cabOpeningDepth)}{unitLabel}).
                             {(Math.abs(W - cabOpeningWidth) > 0.01 || Math.abs(H - cabOpeningHeight) > 0.01 || Math.abs(D - cabOpeningDepth) > 0.01) && (
                                 <div style={{ marginTop: '6px' }}>
-                                    <span 
+                                    <span
                                         style={{ color: 'var(--accent-color)', cursor: 'pointer', textDecoration: 'underline', fontWeight: 'bold' }}
                                         onClick={useCabinetDimensions}
                                     >
@@ -253,11 +256,11 @@ const DrawerBuilderDialog = () => {
                             borderRadius: '8px', fontSize: '0.75rem', color: '#ff3b30',
                             lineHeight: 1.4
                         }}>
-                            <strong>⚠ Cabinet Fit Warning ("{cabName}")</strong><br/>
+                            <strong>⚠ Cabinet Fit Warning ("{cabName}")</strong><br />
                             Configured drawer dimensions ({fmt(W)}{unitLabel} × {fmt(H)}{unitLabel} × {fmt(D)}{unitLabel}) exceed the selected cabinet opening of {fmt(cabOpeningWidth)}{unitLabel} × {fmt(cabOpeningHeight)}{unitLabel} × {fmt(cabOpeningDepth)}{unitLabel}.
                             <div style={{ marginTop: '6px' }}>
-                                <button 
-                                    className="nav-btn" 
+                                <button
+                                    className="nav-btn"
                                     style={{ padding: '3px 8px', fontSize: '0.72rem', borderColor: 'var(--accent-color)', cursor: 'pointer' }}
                                     onClick={useCabinetDimensions}
                                 >
@@ -275,7 +278,7 @@ const DrawerBuilderDialog = () => {
                         borderRadius: '8px', fontSize: '0.75rem', color: '#ff9500',
                         lineHeight: 1.4
                     }}>
-                        <strong>⚠ Single Board Selected ("{parentCabinetName}")</strong><br/>
+                        <strong>⚠ Single Board Selected ("{parentCabinetName}")</strong><br />
                         You selected a board belonging to a cabinet, but not the entire cabinet group. To automatically fit this drawer stack, close this builder, select the <strong>Cabinet</strong> group in the tree or double-click it, and try again.
                     </div>
                 )}
@@ -287,8 +290,8 @@ const DrawerBuilderDialog = () => {
                         borderRadius: '8px', fontSize: '0.75rem', color: 'var(--text-muted)',
                         lineHeight: 1.4
                     }}>
-                        <strong>No Cabinet selected.</strong><br/>
-                        Building a standalone drawer stack. You can input custom dimensions directly below.<br/>
+                        <strong>No Cabinet selected.</strong><br />
+                        Building a standalone drawer stack. You can input custom dimensions directly below.<br />
                         <span style={{ display: 'block', marginTop: '6px', color: 'var(--accent-color)', fontWeight: 'bold' }}>💡 Tip: To auto-fit, close this builder, select the entire Cabinet group in the tree, and try again.</span>
                     </div>
                 )}
@@ -329,9 +332,9 @@ const DrawerBuilderDialog = () => {
                             <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{unitLabel}</span>
                         </div>
                         <p className="hint" style={{ marginTop: '2px', color: boxD > D ? '#ff3b30' : 'var(--text-muted)', fontSize: '0.68rem', lineHeight: 1.3, margin: 0 }}>
-                            {boxD > D 
+                            {boxD > D
                                 ? `⚠️ Value cannot exceed cabinet depth (${fmt(D)}${unitLabel}).`
-                                : isMetric 
+                                : isMetric
                                     ? `Note: Slides are typically even numbers in 50mm increments. Defaults to ${fmt(defaultBoxDepth)}${unitLabel} (longest length at least 25mm shorter than cabinet).`
                                     : `Note: Slides are typically even numbers in 2" increments. Defaults to ${defaultBoxDepth}" (longest even length at least 1" shorter than cabinet).`
                             }
@@ -416,7 +419,7 @@ const DrawerBuilderDialog = () => {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {slotHeights.map((sH, idx) => {
                                 const computedBoxH = sH - topClearance;
-                                
+
                                 // Calculate individual drawer face height
                                 let faceH = sH;
                                 let fW = faceStyle === 'inset' ? W - 2 * gap : W + 2 * (tSide - reveal);
@@ -435,14 +438,14 @@ const DrawerBuilderDialog = () => {
                                 const rBoxW = roundDownDisplay(boxW);
                                 const rBoxD = boxD;
                                 const rBoxH = roundDownDisplay(computedBoxH);
-                                
+
                                 const rFaceW = roundDownDisplay(fW);
                                 const rFaceH = roundDownDisplay(faceH);
 
                                 return (
-                                    <div key={idx} style={{ 
-                                        display: 'flex', 
-                                        flexDirection: 'column', 
+                                    <div key={idx} style={{
+                                        display: 'flex',
+                                        flexDirection: 'column',
                                         gap: '8px',
                                         padding: '10px',
                                         background: 'rgba(255, 255, 255, 0.02)',
@@ -470,11 +473,11 @@ const DrawerBuilderDialog = () => {
                                                 />
                                             </div>
                                         </div>
-                                        
+
                                         {/* Drawer Rounded Box & Face Dimensions */}
-                                        <div style={{ 
-                                            display: 'grid', 
-                                            gridTemplateColumns: '1fr 1fr', 
+                                        <div style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: '1fr 1fr',
                                             gap: '6px 12px',
                                             background: 'rgba(0,0,0,0.15)',
                                             padding: '6px 8px',
@@ -500,32 +503,32 @@ const DrawerBuilderDialog = () => {
                             })}
 
                             {/* Bottom Gap Card in the List */}
-                            <div style={{ 
-                                display: 'flex', 
-                                flexDirection: 'column', 
+                            <div style={{
+                                display: 'flex',
+                                flexDirection: 'column',
                                 gap: '6px',
                                 padding: '12px',
-                                background: leftoverGap >= -0.0001 ? 'rgba(52, 199, 89, 0.04)' : 'rgba(255, 59, 48, 0.05)', 
-                                border: leftoverGap >= -0.0001 ? '1px dashed rgba(52, 199, 89, 0.3)' : '1px solid rgba(255, 59, 48, 0.4)', 
+                                background: leftoverGap >= -0.0001 ? 'rgba(52, 199, 89, 0.04)' : 'rgba(255, 59, 48, 0.05)',
+                                border: leftoverGap >= -0.0001 ? '1px dashed rgba(52, 199, 89, 0.3)' : '1px solid rgba(255, 59, 48, 0.4)',
                                 borderRadius: '8px',
                                 marginTop: '4px'
                             }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <div style={{ 
-                                        fontSize: '0.8rem', 
-                                        fontWeight: 'bold', 
-                                        color: leftoverGap >= -0.0001 ? '#34c759' : '#ff3b30', 
-                                        display: 'flex', 
-                                        alignItems: 'center', 
-                                        gap: '6px' 
+                                    <div style={{
+                                        fontSize: '0.8rem',
+                                        fontWeight: 'bold',
+                                        color: leftoverGap >= -0.0001 ? '#34c759' : '#ff3b30',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '6px'
                                     }}>
                                         <span>{leftoverGap >= -0.0001 ? '🟢' : '🔴'}</span>
                                         <span>{leftoverGap >= -0.0001 ? 'Final Bottom Gap' : 'Spacing Error (Negative Gap)'}</span>
                                     </div>
-                                    <span style={{ 
-                                        fontSize: '1rem', 
-                                        fontWeight: 'bold', 
-                                        color: leftoverGap >= -0.0001 ? 'var(--text-main)' : '#ff3b30' 
+                                    <span style={{
+                                        fontSize: '1rem',
+                                        fontWeight: 'bold',
+                                        color: leftoverGap >= -0.0001 ? 'var(--text-main)' : '#ff3b30'
                                     }}>
                                         {fmt(leftoverGap)}{unitLabel}
                                     </span>
@@ -594,7 +597,7 @@ const DrawerBuilderDialog = () => {
                                         const computedBoxH = sH - topClearance;
                                         return (
                                             <div key={i}>
-                                                · Drawer {i+1} Box: <strong>{fmt(roundDownDisplay(computedBoxH))}{unitLabel}</strong> high <span style={{ color: 'var(--text-muted)' }}>(slot spacing: {fmt(sH)}{unitLabel})</span>
+                                                · Drawer {i + 1} Box: <strong>{fmt(roundDownDisplay(computedBoxH))}{unitLabel}</strong> high <span style={{ color: 'var(--text-muted)' }}>(slot spacing: {fmt(sH)}{unitLabel})</span>
                                             </div>
                                         );
                                     })}
@@ -611,6 +614,14 @@ const DrawerBuilderDialog = () => {
                         </div>
                     )}
                 </div>
+
+                <BuilderMaterialControls
+                    material={dialog.material || defaultMaterial || 'pine'}
+                    onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                    lumberType={dialog.lumberType || 'plywood'}
+                    onLumberTypeChange={(lumberType) => setDialog(p => ({ ...p, lumberType }))}
+                    typeLabel="Box Type"
+                />
 
                 {/* Action Buttons */}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>

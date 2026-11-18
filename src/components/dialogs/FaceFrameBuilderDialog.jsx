@@ -2,9 +2,10 @@ import React from 'react';
 import useStore from '../../store/useStore';
 import { parseNum } from '../../utils/units';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const FaceFrameBuilderDialog = () => {
-    const { faceFrameDialog: dialog, setFaceFrameDialog: setDialog, buildFaceFrame, groups, units } = useStore();
+    const { faceFrameDialog: dialog, setFaceFrameDialog: setDialog, buildFaceFrame, groups, units, defaultMaterial } = useStore();
     if (!dialog) return null;
 
     const isMetric = units === 'metric';
@@ -43,7 +44,13 @@ const FaceFrameBuilderDialog = () => {
 
     const handleBuild = () => {
         if (!valid) return;
-        if (buildFaceFrame) buildFaceFrame(dialog);
+        if (buildFaceFrame) {
+            buildFaceFrame({
+                ...dialog,
+                material: dialog.material || defaultMaterial || 'pine',
+                lumberType: dialog.lumberType || 'solid',
+            });
+        }
         setDialog(null);
     };
 
@@ -143,6 +150,13 @@ const FaceFrameBuilderDialog = () => {
                         </div>
                     </div>
                 </div>
+
+                <BuilderMaterialControls
+                    material={dialog.material || defaultMaterial || 'pine'}
+                    onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                    lumberType={dialog.lumberType || 'solid'}
+                    onLumberTypeChange={(lumberType) => setDialog(p => ({ ...p, lumberType }))}
+                />
 
                 {!valid && (
                     <div className="inspector-card" style={{ margin: 0, background: 'rgba(255,59,48,0.06)', border: '1px solid rgba(255,59,48,0.3)' }}>

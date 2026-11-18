@@ -72,7 +72,7 @@ export function generateCabinet(cfg, boards, groups) {
       size: pd.size,
       position: [pd.position[0] + offset[0], pd.position[1] + offset[1], pd.position[2] + offset[2]],
       material: cfg.material || 'pine',
-      lumberType: 'plywood',
+      lumberType: cfg.lumberType || 'plywood',
       grainDirection: 'length',
       joint: 'None',
       shape: 'box',

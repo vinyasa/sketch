@@ -2,9 +2,10 @@ import React from 'react';
 import useStore from '../../store/useStore';
 import { parseNum } from '../../utils/units';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const CabinetBuilderDialog = () => {
-    const { cabinetDialog: dialog, setCabinetDialog: setDialog, buildCabinet, units } = useStore();
+    const { cabinetDialog: dialog, setCabinetDialog: setDialog, buildCabinet, units, defaultMaterial } = useStore();
     if (!dialog) return null;
 
     const isMetric = units === 'metric';
@@ -52,7 +53,11 @@ const CabinetBuilderDialog = () => {
 
     const handleBuild = () => {
         if (!valid) return;
-        buildCabinet(dialog);
+        buildCabinet({
+            ...dialog,
+            material: dialog.material || defaultMaterial || 'pine',
+            lumberType: dialog.lumberType || 'plywood',
+        });
         setDialog(null);
     };
 
@@ -154,6 +159,13 @@ const CabinetBuilderDialog = () => {
                             : "Back attaches flush to the rear. Overall cabinet depth equals side depth plus back thickness."}
                     </p>
                 </div>
+
+                <BuilderMaterialControls
+                    material={dialog.material || defaultMaterial || 'pine'}
+                    onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                    lumberType={dialog.lumberType || 'plywood'}
+                    onLumberTypeChange={(lumberType) => setDialog(p => ({ ...p, lumberType }))}
+                />
 
                 {/* Panel Summary */}
                 <div className="inspector-card" style={{ margin: 0, background: valid ? 'rgba(60,200,90,0.06)' : 'rgba(255,59,48,0.06)', border: valid ? '1px solid rgba(60,200,90,0.2)' : '1px solid rgba(255,59,48,0.3)' }}>

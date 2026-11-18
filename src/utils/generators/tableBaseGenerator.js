@@ -2,6 +2,8 @@ import { computeWorldAABB, collectChildBoards } from '../sceneGraph';
 import { parseNum } from '../units';
 
 export function generateTableBase(cfg, boards, groups, defaultMaterial) {
+  const resolvedMaterial = cfg.material || defaultMaterial || 'pine';
+  const resolvedLumberType = cfg.lumberType || 'solid';
   
   const W = parseNum(cfg.width, 48);
   const H = parseNum(cfg.height, 29);
@@ -94,7 +96,8 @@ export function generateTableBase(cfg, boards, groups, defaultMaterial) {
       parentId: legSubGroupId,
       size: [legSize, hUpper, legSize],
       position: [ld.x + offset[0], yUpper + offset[1], ld.z + offset[2]],
-      material: defaultMaterial,
+      material: resolvedMaterial,
+      lumberType: resolvedLumberType,
       joint: 'None',
       shape: 'box',
       operations: [],
@@ -108,7 +111,8 @@ export function generateTableBase(cfg, boards, groups, defaultMaterial) {
       parentId: legSubGroupId,
       size: [legSize, hLower, legSize],
       position: [ld.x + offset[0], yLower + offset[1], ld.z + offset[2]],
-      material: defaultMaterial,
+      material: resolvedMaterial,
+      lumberType: resolvedLumberType,
       joint: 'None',
       shape: legTaperAngle > 0 ? 'taper' : 'box',
       taper: legTaperAngle > 0 ? ld.taper : undefined,
@@ -150,7 +154,8 @@ export function generateTableBase(cfg, boards, groups, defaultMaterial) {
     parentId: apronsGroupId,
     size: [apronXSize, apronHeight, apronThickness],
     position: [W / 2 + offset[0], apronY + offset[1], frontApronZ + offset[2]],
-    material: defaultMaterial,
+    material: resolvedMaterial,
+      lumberType: resolvedLumberType,
     joint: 'None',
     shape: 'box',
     operations: [],
@@ -164,7 +169,8 @@ export function generateTableBase(cfg, boards, groups, defaultMaterial) {
     parentId: apronsGroupId,
     size: [apronXSize, apronHeight, apronThickness],
     position: [W / 2 + offset[0], apronY + offset[1], backApronZ + offset[2]],
-    material: defaultMaterial,
+    material: resolvedMaterial,
+      lumberType: resolvedLumberType,
     joint: 'None',
     shape: 'box',
     operations: [],
@@ -183,7 +189,8 @@ export function generateTableBase(cfg, boards, groups, defaultMaterial) {
     parentId: apronsGroupId,
     size: [apronThickness, apronHeight, apronZSize],
     position: [leftApronX + offset[0], apronY + offset[1], D / 2 + offset[2]],
-    material: defaultMaterial,
+    material: resolvedMaterial,
+      lumberType: resolvedLumberType,
     joint: 'None',
     shape: 'box',
     operations: [],
@@ -197,7 +204,8 @@ export function generateTableBase(cfg, boards, groups, defaultMaterial) {
     parentId: apronsGroupId,
     size: [apronThickness, apronHeight, apronZSize],
     position: [rightApronX + offset[0], apronY + offset[1], D / 2 + offset[2]],
-    material: defaultMaterial,
+    material: resolvedMaterial,
+      lumberType: resolvedLumberType,
     joint: 'None',
     shape: 'box',
     operations: [],
@@ -237,7 +245,8 @@ export function generateTableBase(cfg, boards, groups, defaultMaterial) {
         parentId: stringersGroupId,
         size: [stringerThickness, stringerWidth, stringerLength],
         position: [stringerX + offset[0], stringerY + offset[1], stringerZ + offset[2]],
-        material: defaultMaterial,
+        material: resolvedMaterial,
+      lumberType: resolvedLumberType,
         joint: 'None',
         shape: 'box',
         operations: [],

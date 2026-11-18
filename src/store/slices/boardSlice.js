@@ -518,8 +518,11 @@ export const createBoardSlice = (set, get) => ({
       const deltaVec = [0, 0, 0];
       deltaVec[index] = delta;
 
-      // Propagate through constraints
-      const moveMap = propagateMove(selectedItemIds, deltaVec, constraints);
+      // Propagate only through Glue constraints (Flush alignments do not drag other boards)
+      const glueConstraints = Object.fromEntries(
+        Object.entries(constraints || {}).filter(([, c]) => c.type === 'Glue')
+      );
+      const moveMap = propagateMove(selectedItemIds, deltaVec, glueConstraints);
       setBoards(boards.map(b => {
         const d = moveMap.get(b.id.toString());
         if (d) {
@@ -709,7 +712,10 @@ export const createBoardSlice = (set, get) => ({
     const childIds = childBoards.map(b => b.id.toString());
     const deltaVec = [0, 0, 0];
     deltaVec[axis] = delta;
-    const moveMap = propagateMove(childIds, deltaVec, constraints);
+    const glueConstraints = Object.fromEntries(
+      Object.entries(constraints || {}).filter(([, c]) => c.type === 'Glue')
+    );
+    const moveMap = propagateMove(childIds, deltaVec, glueConstraints);
     setBoards(boards.map(b => {
       const d = moveMap.get(b.id.toString());
       if (d) {
@@ -1180,7 +1186,7 @@ export const createBoardSlice = (set, get) => ({
     const sizes = [newBoardDialog.sizeX, newBoardDialog.sizeY, newBoardDialog.sizeZ];
     const sortedSizes = [...sizes].sort((a, b) => b - a);
     const width = sortedSizes[1] ?? 0;
-    const defaultLumberType = width > 12 ? 'plywood' : 'solid';
+    const defaultLumberType = newBoardDialog.lumberType || (width > 12 ? 'plywood' : 'solid');
 
     if (addRecordedStep) {
       const formatVal = (val) => {
@@ -1217,7 +1223,7 @@ export const createBoardSlice = (set, get) => ({
       parentId: newBoardDialog.parentId,
       size: sizes,
       position: newBoardDialog.position,
-      material: defaultMaterial,
+      material: newBoardDialog.material || defaultMaterial || 'pine',
       joint: 'None',
       shape: finalShape,
       operations,

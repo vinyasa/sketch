@@ -3,9 +3,10 @@ import { taperValidation, normalizeTaper } from '../../utils/geometryBuilders';
 import useStore from '../../store/useStore';
 import { parseLumberyardNominal } from '../../utils/lumberyard';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const NewBoardDialog = () => {
-    const { newBoardDialog: dialog, setNewBoardDialog: setDialog, groups, handleNewBoardConfirm: onConfirm, units, lumberyardSnapEnabled } = useStore();
+    const { newBoardDialog: dialog, setNewBoardDialog: setDialog, groups, handleNewBoardConfirm: onConfirm, units, lumberyardSnapEnabled, defaultMaterial } = useStore();
     if (!dialog) return null;
 
     const shape = dialog.shape ?? 'box';
@@ -208,6 +209,19 @@ const NewBoardDialog = () => {
                         <div style={{ backgroundColor: 'rgba(60, 150, 255, 0.15)' }}>Z<NumericInput step={units === 'metric' ? '10' : '1'} value={units === 'metric' ? parseFloat((dialog.position[2] * 25.4).toFixed(2)) : dialog.position[2]} onChange={val => setDialog(p => ({ ...p, position: [p.position[0], p.position[1], units === 'metric' ? val / 25.4 : val] }))} /></div>
                     </div>
                 </div>
+
+                {(() => {
+                    const sortedSizes = [dialog.sizeX, dialog.sizeY, dialog.sizeZ].sort((a, b) => b - a);
+                    const autoLumberType = (sortedSizes[1] ?? 0) > 12 ? 'plywood' : 'solid';
+                    return (
+                        <BuilderMaterialControls
+                            material={dialog.material || defaultMaterial || 'pine'}
+                            onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                            lumberType={dialog.lumberType || autoLumberType}
+                            onLumberTypeChange={(lumberType) => setDialog(p => ({ ...p, lumberType }))}
+                        />
+                    );
+                })()}
 
                 <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
                     <button className="nav-btn" style={{ flex: 1, padding: '8px' }} onClick={() => setDialog(null)}>Cancel</button>

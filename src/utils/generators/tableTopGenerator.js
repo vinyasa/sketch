@@ -3,6 +3,8 @@ import { parseNum } from '../units';
 
 export function generateTableTop(cfg, boards, groups, defaultMaterial) {
   const newGroups = {};
+  const resolvedMaterial = cfg.material || defaultMaterial || 'pine';
+  const resolvedLumberType = cfg.lumberType || 'solid';
   
   const boardWidth = parseNum(cfg.boardWidth, 5.5);
   const thickness = parseNum(cfg.thickness, 1.0);
@@ -105,7 +107,8 @@ export function generateTableTop(cfg, boards, groups, defaultMaterial) {
       parentId: groupId,
       size: [slatLength, thickness, adjSlatZ],
       position: [xCenter + offset[0], yCenter + offset[1], zCenter + offset[2]],
-      material: defaultMaterial,
+      material: resolvedMaterial,
+      lumberType: resolvedLumberType,
       joint: 'None',
       shape: 'box',
       operations: [],
@@ -229,7 +232,8 @@ export function generateTableTop(cfg, boards, groups, defaultMaterial) {
             parentId: jointGroupId,
             size: [1.25, 0.3125, 2.0], // Width, thickness, length
             position: [bA.position[0] + xOffset, bA.position[1], seamZ],
-            material: defaultMaterial,
+            material: resolvedMaterial,
+      lumberType: resolvedLumberType,
             joint: 'None',
             shape: 'box',
             operations: [],
@@ -242,7 +246,8 @@ export function generateTableTop(cfg, boards, groups, defaultMaterial) {
             parentId: jointGroupId,
             size: [0.375, 0.375, 2.0],
             position: [bA.position[0] + xOffset, bA.position[1], seamZ],
-            material: defaultMaterial,
+            material: resolvedMaterial,
+      lumberType: resolvedLumberType,
             joint: 'None',
             shape: 'cylinder',
             cylinder: {

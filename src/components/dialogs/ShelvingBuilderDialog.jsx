@@ -2,9 +2,10 @@ import React from 'react';
 import useStore from '../../store/useStore';
 import { parseNum } from '../../utils/units';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const ShelvingBuilderDialog = () => {
-    const { shelvingDialog: dialog, setShelvingDialog: setDialog, buildShelving, groups, units } = useStore();
+    const { shelvingDialog: dialog, setShelvingDialog: setDialog, buildShelving, groups, units, defaultMaterial } = useStore();
     if (!dialog) return null;
 
     const isMetric = units === 'metric';
@@ -48,7 +49,13 @@ const ShelvingBuilderDialog = () => {
 
     const handleBuild = () => {
         if (!valid) return;
-        if (buildShelving) buildShelving(dialog);
+        if (buildShelving) {
+            buildShelving({
+                ...dialog,
+                material: dialog.material || defaultMaterial || 'pine',
+                lumberType: dialog.lumberType || 'plywood',
+            });
+        }
         setDialog(null);
     };
 
@@ -177,6 +184,13 @@ const ShelvingBuilderDialog = () => {
                         </div>
                     )}
                 </div>
+
+                <BuilderMaterialControls
+                    material={dialog.material || defaultMaterial || 'pine'}
+                    onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                    lumberType={dialog.lumberType || 'plywood'}
+                    onLumberTypeChange={(lumberType) => setDialog(p => ({ ...p, lumberType }))}
+                />
 
                 {!valid && (
                     <div className="inspector-card" style={{ margin: 0, background: 'rgba(255,59,48,0.06)', border: '1px solid rgba(255,59,48,0.3)' }}>

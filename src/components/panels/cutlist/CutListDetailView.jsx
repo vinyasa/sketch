@@ -7,7 +7,7 @@ export const CutListDetailView = ({ sortedDetailBoards, units }) => {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
                 <tr style={{ borderBottom: '2px solid var(--border-color)' }}>
-                    <th style={th}>Lumber</th>
+                    <th style={th}>Material</th>
                     <th style={th}>Type</th>
                     <th style={th}>Component</th>
                     <th style={{ ...th, textAlign: 'right' }}>Length ({units === 'metric' ? 'mm' : 'in'})</th>

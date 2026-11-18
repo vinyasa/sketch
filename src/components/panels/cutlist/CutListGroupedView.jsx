@@ -38,7 +38,7 @@ export const CutListGroupedView = ({
                 <thead>
                     <tr style={{ borderBottom: '2px solid var(--border-color)' }}>
                         <th style={{ ...th, textAlign: 'center', width: '36px' }}>Qty</th>
-                        <th style={th}>Lumber</th>
+                        <th style={th}>Material</th>
                         <th style={th}>Type</th>
                         <th style={th}>Dimensions ({units === 'metric' ? 'mm' : 'in'})</th>
                         <th style={th}>Components</th>

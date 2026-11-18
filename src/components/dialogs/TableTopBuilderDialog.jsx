@@ -3,9 +3,10 @@ import useStore from '../../store/useStore';
 import { collectChildBoards } from '../../utils/sceneGraph';
 import { parseNum } from '../../utils/units';
 import NumericInput from '../NumericInput';
+import BuilderMaterialControls from './BuilderMaterialControls';
 
 const TableTopBuilderDialog = () => {
-    const { tableTopDialog: dialog, setTableTopDialog: setDialog, buildTableTop, boards, groups, units } = useStore();
+    const { tableTopDialog: dialog, setTableTopDialog: setDialog, buildTableTop, boards, groups, units, defaultMaterial } = useStore();
     if (!dialog) return null;
 
     const isMetric = units === 'metric';
@@ -130,7 +131,13 @@ const TableTopBuilderDialog = () => {
 
     const handleBuild = () => {
         if (!valid) return;
-        if (buildTableTop) buildTableTop(dialog);
+        if (buildTableTop) {
+            buildTableTop({
+                ...dialog,
+                material: dialog.material || defaultMaterial || 'pine',
+                lumberType: dialog.lumberType || 'solid',
+            });
+        }
         setDialog(null);
     };
 
@@ -364,6 +371,13 @@ const TableTopBuilderDialog = () => {
                         </>
                     );
                 })()}
+
+                <BuilderMaterialControls
+                    material={dialog.material || defaultMaterial || 'pine'}
+                    onMaterialChange={(material) => setDialog(p => ({ ...p, material }))}
+                    lumberType={dialog.lumberType || 'solid'}
+                    onLumberTypeChange={(lumberType) => setDialog(p => ({ ...p, lumberType }))}
+                />
 
                 {/* Action Buttons */}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>

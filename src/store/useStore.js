@@ -1075,16 +1075,28 @@ const useStore = create((set, get) => ({
   selectedItemIds: [],
   setSelectedItemIds: (v) => {
     const nextIds = typeof v === "function" ? v(get().selectedItemIds) : v;
-    const { selectedBoardFace } = get();
+    const { selectedBoardFace, selectedItemIds: prevIds } = get();
     const keepFace =
       selectedBoardFace &&
       nextIds.length === 1 &&
       nextIds[0] === selectedBoardFace.boardId;
+    const selectionChanged =
+      nextIds.length !== prevIds.length ||
+      nextIds.some((id, idx) => id !== prevIds[idx]);
     set({
       selectedItemIds: nextIds,
       ...(keepFace ? {} : { selectedBoardFace: null }),
+      ...(selectionChanged ? { visibleAlignmentIds: [] } : {}),
     });
   },
+
+  visibleAlignmentIds: [],
+  toggleVisibleAlignment: (cId) =>
+    set((state) => ({
+      visibleAlignmentIds: state.visibleAlignmentIds.includes(cId)
+        ? state.visibleAlignmentIds.filter((id) => id !== cId)
+        : [...state.visibleAlignmentIds, cId],
+    })),
 
   selectedBoardFace: null,
   setSelectedBoardFace: (v) =>

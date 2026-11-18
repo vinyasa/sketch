@@ -44,6 +44,7 @@ const SingleBoardInspector = ({ selectedBoard }) => {
         updateVector, setBoards, setSelectedItemIds, pushHistory,
         dropBoardToFloor, handleComponentDelete,
         toggleConstraint, removeConstraint,
+        visibleAlignmentIds, toggleVisibleAlignment,
         constraintTargetMode, setConstraintTargetMode,
         selectedBoardFace, setSelectedBoardFace, moveBoardFace,
         setShowToolsPanel,
@@ -674,12 +675,32 @@ const SingleBoardInspector = ({ selectedBoard }) => {
                                     const partner = boards.find(b => b.id.toString() === partnerId);
                                     const partnerName = partner?.name ?? partnerId;
                                     const axisLabel = ` (${['X', 'Y', 'Z'][c.axis]} axis)`;
+                                    const isShown = visibleAlignmentIds.includes(cId);
                                     return (
-                                        <li key={cId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(0,0,0,0.1)', padding: '6px 10px', borderRadius: '6px', marginBottom: '4px', fontSize: '0.74rem', color: 'var(--text-muted)', border: '1px solid var(--border-color)', opacity: c.enabled === false ? 0.5 : 1 }}>
+                                        <li key={cId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: isShown ? 'rgba(0, 255, 255, 0.08)' : 'rgba(0,0,0,0.1)', padding: '6px 10px', borderRadius: '6px', marginBottom: '4px', fontSize: '0.74rem', color: 'var(--text-muted)', border: `1px solid ${isShown ? 'rgba(0, 255, 255, 0.45)' : 'var(--border-color)'}`, opacity: c.enabled === false ? 0.5 : 1 }}>
                                             <span><strong>{c.type}</strong>{axisLabel} ↔ {partnerName}</span>
-                                            <div style={{ display: 'flex', gap: '8px' }}>
-                                                <button onClick={() => toggleConstraint(cId)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', lineHeight: 1 }} title={c.enabled === false ? 'Enable' : 'Disable'}>{c.enabled === false ? '🔓' : '🔒'}</button>
-                                                <button onClick={() => removeConstraint(cId)} style={{ background: 'none', border: 'none', color: '#ff3b30', cursor: 'pointer', fontSize: '1.2rem', lineHeight: 1 }}>×</button>
+                                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                                <button
+                                                    onClick={() => toggleVisibleAlignment(cId)}
+                                                    style={{
+                                                        background: 'none',
+                                                        border: 'none',
+                                                        cursor: 'pointer',
+                                                        padding: '2px',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        color: isShown ? '#00ffff' : 'var(--text-main)',
+                                                        opacity: isShown ? 1 : 0.6,
+                                                    }}
+                                                    title={isShown ? 'Hide alignment on board' : 'Show alignment on board'}
+                                                >
+                                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                                        <circle cx="12" cy="12" r="3" />
+                                                    </svg>
+                                                </button>
+                                                <button onClick={() => removeConstraint(cId)} style={{ background: 'none', border: 'none', color: '#ff3b30', cursor: 'pointer', fontSize: '1.2rem', lineHeight: 1 }} title="Remove alignment">×</button>
                                             </div>
                                         </li>
                                     );

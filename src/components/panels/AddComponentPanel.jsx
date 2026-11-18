@@ -35,6 +35,8 @@ const spawnBoard = (name, size) => {
     const targetParent = selectedGroup || (selectedBoard ? selectedBoard.parentId : 'Workspace');
 
     pushHistory();
+    const sortedSizes = [...size].sort((a, b) => b - a);
+    const defaultLumberType = (sortedSizes[1] ?? 0) > 12 ? 'plywood' : 'solid';
     const newBoard = {
         id: Date.now(),
         name,
@@ -43,6 +45,8 @@ const spawnBoard = (name, size) => {
         position: [0, size[1] / 2, 0], // Spawn resting on the floor
         orientation: [0, 0, 0],
         material: defaultMaterial || 'pine',
+        lumberType: defaultLumberType,
+        grainDirection: 'length',
         shape: 'box',
         operations: []
     };

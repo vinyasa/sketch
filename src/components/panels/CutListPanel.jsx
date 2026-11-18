@@ -29,7 +29,7 @@ const CutListPanel = () => {
         setIncludeInvisible(val);
         try {
             localStorage.setItem('lucey_cutlist_include_invisible', JSON.stringify(val));
-        } catch {}
+        } catch { }
     };
 
     const [allow10Ft, setAllow10Ft] = useState(() => {
@@ -45,7 +45,7 @@ const CutListPanel = () => {
         setAllow10Ft(val);
         try {
             localStorage.setItem('lucey_cutlist_allow_10ft', JSON.stringify(val));
-        } catch {}
+        } catch { }
     };
 
     const [allowRipping, setAllowRipping] = useState(() => {
@@ -61,7 +61,7 @@ const CutListPanel = () => {
         setAllowRipping(val);
         try {
             localStorage.setItem('lucey_cutlist_allow_ripping', JSON.stringify(val));
-        } catch {}
+        } catch { }
     };
 
     const [prioritizeInventory, setPrioritizeInventory] = useState(() => {
@@ -77,7 +77,7 @@ const CutListPanel = () => {
         setPrioritizeInventory(val);
         try {
             localStorage.setItem('lucey_prioritize_inventory', JSON.stringify(val));
-        } catch {}
+        } catch { }
     };
 
     const [showInvManager, setShowInvManager] = useState(false);
@@ -289,13 +289,13 @@ const CutListPanel = () => {
             {/* ── Toggle Modes & Print All Header Bar ── */}
             <div style={{ display: 'flex', gap: '8px', padding: '10px 16px 0', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    <button style={mode === 'detail'   ? btnActive : btnIdle} onClick={() => setMode('detail')}>
+                    <button style={mode === 'detail' ? btnActive : btnIdle} onClick={() => setMode('detail')}>
                         Detail
                     </button>
-                    <button style={mode === 'grouped'  ? btnActive : btnIdle} onClick={() => setMode('grouped')}>
+                    <button style={mode === 'grouped' ? btnActive : btnIdle} onClick={() => setMode('grouped')}>
                         Grouped
                     </button>
-                    <button style={mode === 'plywood'  ? btnActive : btnIdle} onClick={() => setMode('plywood')}>
+                    <button style={mode === 'plywood' ? btnActive : btnIdle} onClick={() => setMode('plywood')}>
                         Plywood Layout
                     </button>
                     <button style={mode === 'purchase' ? btnActive : btnIdle} onClick={() => setMode('purchase')}>
@@ -317,7 +317,7 @@ const CutListPanel = () => {
                     />
                     Include Invisible Boards
                 </label>
-                
+
                 {/* Print All Button showing calculated total printed pages count */}
                 <button
                     onClick={handlePrintAll}
