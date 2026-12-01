@@ -1,71 +1,151 @@
 import React from 'react';
-import { th, td, matLabel } from './cutListHelpers.jsx';
+import { th, td, matLabel, getSolidBoardOffcuts } from './cutListHelpers.jsx';
 import { formatUnit } from '../../../utils/units';
 import { getMaterialDisplayColor } from '../../../utils/materialCatalogue';
+import { PURCHASE_WIDTH_OPTIONS, NOMINAL_WIDTHS, KERF } from '../../../utils/lumberOptimizer';
 
 export const CutListPurchaseView = ({
     allow10Ft,
     setAndPersistAllow10Ft,
     allowRipping,
     setAndPersistAllowRipping,
+    availableWidths = PURCHASE_WIDTH_OPTIONS,
+    toggleAvailableWidth,
     handlePrintPurchaseList,
+    handlePrintCuttingGuide,
     lumberPlan,
     units
 }) => {
+    const actualWidthByNom = Object.fromEntries(NOMINAL_WIDTHS.map(w => [w.nomVal, w.actual]));
+    const hasSolidBoards = (lumberPlan?.purchasedSolidBoards?.length || 0) > 0;
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Options Bar */}
             <div style={{
-                display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap',
+                display: 'flex', flexDirection: 'column', gap: '10px',
                 background: 'rgba(255,255,255,0.03)', padding: '10px 14px',
                 borderRadius: '8px', border: '1px solid var(--border-color)'
             }}>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.5px' }}>
-                    LUMBER OPTIONS:
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.5px' }}>
+                        LUMBER OPTIONS:
+                    </span>
 
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-main)', cursor: 'pointer', fontWeight: 500, userSelect: 'none' }}>
-                    <input
-                        type="checkbox"
-                        checked={allow10Ft}
-                        onChange={(e) => setAndPersistAllow10Ft(e.target.checked)}
-                        style={{ accentColor: 'var(--accent-color)', cursor: 'pointer' }}
-                    />
-                    Include 10 ft Boards (120")
-                </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-main)', cursor: 'pointer', fontWeight: 500, userSelect: 'none' }}>
+                        <input
+                            type="checkbox"
+                            checked={allow10Ft}
+                            onChange={(e) => setAndPersistAllow10Ft(e.target.checked)}
+                            style={{ accentColor: 'var(--accent-color)', cursor: 'pointer' }}
+                        />
+                        Include 10 ft Boards (120")
+                    </label>
 
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-main)', cursor: 'pointer', fontWeight: 500, userSelect: 'none' }}>
-                    <input
-                        type="checkbox"
-                        checked={allowRipping}
-                        onChange={(e) => setAndPersistAllowRipping(e.target.checked)}
-                        style={{ accentColor: 'var(--accent-color)', cursor: 'pointer' }}
-                    />
-                    Rip wider boards into multiple widths
-                </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-main)', cursor: 'pointer', fontWeight: 500, userSelect: 'none' }}>
+                        <input
+                            type="checkbox"
+                            checked={allowRipping}
+                            onChange={(e) => setAndPersistAllowRipping(e.target.checked)}
+                            style={{ accentColor: 'var(--accent-color)', cursor: 'pointer' }}
+                        />
+                        Rip wider boards into multiple widths
+                    </label>
 
-                <span style={{ marginLeft: 'auto', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                    ✂ 1/8" saw kerf accounted
-                </span>
+                    <span style={{ marginLeft: 'auto', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                        ✂ 1/8" saw kerf accounted
+                    </span>
 
-                <button
-                    onClick={handlePrintPurchaseList}
-                    style={{
-                        padding: '4px 10px',
-                        borderRadius: '5px',
-                        border: '1px solid var(--border-color)',
-                        fontSize: '0.72rem',
-                        fontWeight: 'bold',
-                        background: 'rgba(255,255,255,0.06)',
-                        color: 'var(--text-main)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                    }}
-                >
-                    🖨️ Print Purchase List
-                </button>
+                    <button
+                        onClick={handlePrintPurchaseList}
+                        style={{
+                            padding: '4px 10px',
+                            borderRadius: '5px',
+                            border: '1px solid var(--border-color)',
+                            fontSize: '0.72rem',
+                            fontWeight: 'bold',
+                            background: 'rgba(255,255,255,0.06)',
+                            color: 'var(--text-main)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px'
+                        }}
+                    >
+                        🖨️ Print Purchase List
+                    </button>
+
+                    <button
+                        onClick={handlePrintCuttingGuide}
+                        disabled={!hasSolidBoards}
+                        style={{
+                            padding: '4px 10px',
+                            borderRadius: '5px',
+                            border: '1px solid var(--border-color)',
+                            fontSize: '0.72rem',
+                            fontWeight: 'bold',
+                            background: 'rgba(255,255,255,0.06)',
+                            color: 'var(--text-main)',
+                            cursor: hasSolidBoards ? 'pointer' : 'not-allowed',
+                            opacity: hasSolidBoards ? 1 : 0.45,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px'
+                        }}
+                        title={hasSolidBoards ? 'Print shop cutting guide with cumulative dimensions and pre-rip crosscut marks' : 'No solid lumber boards to cut'}
+                    >
+                        🪚 Print Cutting Guide
+                    </button>
+                </div>
+
+                {/* Available Widths Row */}
+                <div style={{
+                    display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap',
+                    borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '8px'
+                }}>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.5px' }}>
+                        AVAILABLE WIDTHS:
+                    </span>
+
+                    {PURCHASE_WIDTH_OPTIONS.map(w => {
+                        const isChecked = availableWidths.includes(w);
+                        const isLastChecked = isChecked && availableWidths.length <= 1;
+                        const actualW = actualWidthByNom[w];
+                        const titleText = isLastChecked
+                            ? 'At least one board width must remain selected'
+                            : `Nominal ${w}" (${actualW}" actual)`;
+
+                        return (
+                            <label
+                                key={w}
+                                title={titleText}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    fontSize: '0.78rem',
+                                    color: 'var(--text-main)',
+                                    cursor: isLastChecked ? 'not-allowed' : 'pointer',
+                                    opacity: isLastChecked ? 0.75 : 1,
+                                    fontWeight: 500,
+                                    userSelect: 'none'
+                                }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    disabled={isLastChecked}
+                                    onChange={() => toggleAvailableWidth?.(w)}
+                                    style={{
+                                        accentColor: 'var(--accent-color)',
+                                        cursor: isLastChecked ? 'not-allowed' : 'pointer'
+                                    }}
+                                />
+                                {w}"
+                            </label>
+                        );
+                    })}
+                </div>
             </div>
 
             {/* Metrics Bar */}
@@ -324,6 +404,17 @@ export const CutListPurchaseView = ({
                                             color: 'var(--text-main)'
                                         }}>
                                             <strong>{c.name}</strong> ({formatUnit(c.length, units)} × {formatUnit(c.width, units)})
+                                        </span>
+                                    ))}
+                                    {getSolidBoardOffcuts(board, KERF).map((offcut, i) => (
+                                        <span key={`offcut-${i}`} style={{
+                                            background: 'rgba(128,128,128,0.15)',
+                                            padding: '1px 6px',
+                                            borderRadius: '3px',
+                                            border: '1px solid rgba(128,128,128,0.35)',
+                                            color: '#999'
+                                        }}>
+                                            <strong>{offcut.label}</strong> ({formatUnit(offcut.length, units)} × {formatUnit(offcut.width, units)})
                                         </span>
                                     ))}
                                 </div>

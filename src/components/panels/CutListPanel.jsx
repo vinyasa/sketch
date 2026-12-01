@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import useStore from '../../store/useStore';
 import { packPlywoodSheets } from '../../utils/sheetPacker';
-import { isBoardEffectivelyVisible, optimizeLumberPurchases } from '../../utils/lumberOptimizer';
+import { isBoardEffectivelyVisible, optimizeLumberPurchases, PURCHASE_WIDTH_OPTIONS } from '../../utils/lumberOptimizer';
 import { btnActive, btnIdle, isHardwareBoard, matLabel } from './cutlist/cutListHelpers.jsx';
-import { printSingleSheet, printAllCutSheets, printPurchaseList } from './cutlist/cutListPrintSpooler';
+import { printSingleSheet, printAllCutSheets, printPurchaseList, printCuttingGuide } from './cutlist/cutListPrintSpooler';
 import CutListDetailView from './cutlist/CutListDetailView';
 import CutListGroupedView from './cutlist/CutListGroupedView';
 import CutListPlywoodView from './cutlist/CutListPlywoodView';
@@ -62,6 +62,39 @@ const CutListPanel = () => {
         try {
             localStorage.setItem('lucey_cutlist_allow_ripping', JSON.stringify(val));
         } catch { }
+    };
+
+    const [availableWidths, setAvailableWidths] = useState(() => {
+        try {
+            const saved = localStorage.getItem('lucey_cutlist_available_widths');
+            if (saved !== null) {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed)) {
+                    const validSet = new Set(PURCHASE_WIDTH_OPTIONS);
+                    const filtered = parsed.map(Number).filter(w => validSet.has(w));
+                    if (filtered.length > 0) {
+                        return [...new Set(filtered)].sort((a, b) => a - b);
+                    }
+                }
+            }
+        } catch { }
+        return [...PURCHASE_WIDTH_OPTIONS];
+    });
+
+    const toggleAvailableWidth = (width) => {
+        setAvailableWidths(prev => {
+            const isSelected = prev.includes(width);
+            if (isSelected && prev.length <= 1) {
+                return prev;
+            }
+            const next = isSelected
+                ? prev.filter(w => w !== width)
+                : [...prev, width].sort((a, b) => a - b);
+            try {
+                localStorage.setItem('lucey_cutlist_available_widths', JSON.stringify(next));
+            } catch { }
+            return next;
+        });
     };
 
     const [prioritizeInventory, setPrioritizeInventory] = useState(() => {
@@ -254,6 +287,7 @@ const CutListPanel = () => {
         return optimizeLumberPurchases(visibleBoards, {
             allow10Ft,
             allowRipping,
+            availableWidths,
             units,
             sheetSize,
             plywoodInventory,
@@ -261,7 +295,7 @@ const CutListPanel = () => {
             includeInvisible: true, // already filtered in visibleBoards
             groups
         });
-    }, [visibleBoards, allow10Ft, allowRipping, units, sheetSize, plywoodInventory, prioritizeInventory, groups]);
+    }, [visibleBoards, allow10Ft, allowRipping, availableWidths, units, sheetSize, plywoodInventory, prioritizeInventory, groups]);
 
     // ── Page Count Calculation ──
     const totalPrintPages = useMemo(() => {
@@ -281,6 +315,10 @@ const CutListPanel = () => {
 
     const handlePrintPurchaseList = () => {
         printPurchaseList({ lumberPlan, units });
+    };
+
+    const handlePrintCuttingGuide = () => {
+        printCuttingGuide({ lumberPlan, units });
     };
 
     return (
@@ -318,20 +356,37 @@ const CutListPanel = () => {
                     Include Invisible Boards
                 </label>
 
-                {/* Print All Button showing calculated total printed pages count */}
-                <button
-                    onClick={handlePrintAll}
-                    style={{
-                        marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '4px',
-                        padding: '4px 10px', borderRadius: '5px', fontSize: '0.72rem', fontWeight: 'bold',
-                        background: 'var(--accent-color)', color: 'white', border: 'none', cursor: 'pointer',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.15)', transition: 'background 0.15s'
-                    }}
-                    onMouseEnter={e => e.currentTarget.style.background = '#a8754b'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'var(--accent-color)'}
-                >
-                    🖨️ Print All ({totalPrintPages} Page{totalPrintPages !== 1 ? 's' : ''})
-                </button>
+                {/* Cutting Guide & Print All Buttons */}
+                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {(lumberPlan?.purchasedSolidBoards?.length || 0) > 0 && (
+                        <button
+                            onClick={handlePrintCuttingGuide}
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '4px',
+                                padding: '4px 10px', borderRadius: '5px', fontSize: '0.72rem', fontWeight: 'bold',
+                                background: 'rgba(255,255,255,0.08)', color: 'var(--text-main)',
+                                border: '1px solid var(--border-color)', cursor: 'pointer'
+                            }}
+                            title="Print shop cutting guide with cumulative dimensions and pre-rip crosscut marks"
+                        >
+                            🪚 Cutting Guide
+                        </button>
+                    )}
+
+                    <button
+                        onClick={handlePrintAll}
+                        style={{
+                            display: 'flex', alignItems: 'center', gap: '4px',
+                            padding: '4px 10px', borderRadius: '5px', fontSize: '0.72rem', fontWeight: 'bold',
+                            background: 'var(--accent-color)', color: 'white', border: 'none', cursor: 'pointer',
+                            boxShadow: '0 2px 4px rgba(0,0,0,0.15)', transition: 'background 0.15s'
+                        }}
+                        onMouseEnter={e => e.currentTarget.style.background = '#a8754b'}
+                        onMouseLeave={e => e.currentTarget.style.background = 'var(--accent-color)'}
+                    >
+                        🖨️ Print All ({totalPrintPages} Page{totalPrintPages !== 1 ? 's' : ''})
+                    </button>
+                </div>
             </div>
 
             {/* ── Content ── */}
@@ -388,7 +443,10 @@ const CutListPanel = () => {
                         setAndPersistAllow10Ft={setAndPersistAllow10Ft}
                         allowRipping={allowRipping}
                         setAndPersistAllowRipping={setAndPersistAllowRipping}
+                        availableWidths={availableWidths}
+                        toggleAvailableWidth={toggleAvailableWidth}
                         handlePrintPurchaseList={handlePrintPurchaseList}
+                        handlePrintCuttingGuide={handlePrintCuttingGuide}
                         lumberPlan={lumberPlan}
                         units={units}
                     />

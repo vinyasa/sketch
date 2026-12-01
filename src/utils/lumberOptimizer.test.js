@@ -140,4 +140,101 @@ describe('lumberOptimizer', () => {
         const solidShoppingExclude = resultExclude.shoppingList.filter(s => s.type === 'solid');
         expect(solidShoppingExclude[0].qty).toBe(1);
     });
+
+    it('maps narrow parts to the smallest selected available width when narrower stock is excluded', () => {
+        const parts = [
+            { id: 1, name: 'Apron', length: 48, width: 3.5, thickness: 0.75, material: 'pine' }
+        ];
+
+        const result = optimizeSolidGroup(parts, {
+            allowRipping: false,
+            allow10Ft: false,
+            availableWidths: [6, 8, 10, 12]
+        });
+
+        expect(result.length).toBe(1);
+        expect(result[0].nominal).toBe('1x6');
+        expect(result[0].nominalWidth).toBe('6');
+    });
+
+    it('rips two narrow parts out of a single 1x6 when only 6" width is available', () => {
+        // Two 2.5" wide parts + 0.125" kerf = 5.125" <= 5.5" (1x6 actual width)
+        const parts = [
+            { id: 1, name: 'Rail A', length: 70, width: 2.5, thickness: 0.75, material: 'pine' },
+            { id: 2, name: 'Rail B', length: 70, width: 2.5, thickness: 0.75, material: 'pine' }
+        ];
+
+        const result = optimizeSolidGroup(parts, {
+            allowRipping: true,
+            allow10Ft: false,
+            availableWidths: [6]
+        });
+
+        expect(result.length).toBe(1);
+        expect(result[0].nominal).toBe('1x6');
+        expect(result[0].isRipped).toBe(true);
+        expect(result[0].lanes.length).toBe(2);
+    });
+
+    it('skips unchecked intermediate widths and packs into 1x12 + 1x6 when [6, 12] are selected', () => {
+        // 10 slats x 3.5" wide, 75" long; 3 slats + 2 kerfs = 10.75" <= 11.25" (1x12)
+        // So 9 slats fit on three 1x12 boards (3 lanes each), and 1 slat fits on one 1x6 board
+        const parts = Array.from({ length: 10 }, (_, i) => ({
+            id: `slat_${i}`,
+            name: `Slat ${i + 1}`,
+            length: 75,
+            width: 3.5,
+            thickness: 0.75,
+            material: 'pine'
+        }));
+
+        const result = optimizeSolidGroup(parts, {
+            allowRipping: true,
+            allow10Ft: false,
+            availableWidths: [6, 12]
+        });
+
+        expect(result.length).toBe(4);
+        const widthsUsed = result.map(b => b.nominalWidth).sort();
+        expect(widthsUsed).toEqual(['12', '12', '12', '6']);
+        expect(result.filter(b => b.nominalWidth === '12').every(b => b.lanes.length === 3)).toBe(true);
+    });
+
+    it('merges different-width narrow parts end-to-end onto a single 1x6 when only 6" is selected', () => {
+        // 1.5" + 4.5" + kerf = 6.125" > 5.5" (cannot rip side-by-side on 1x6),
+        // but 40" + 0.125" + 40" = 80.125" <= 96" (fits end-to-end on one 8ft 1x6!)
+        const parts = [
+            { id: 1, name: 'Narrow Strip', length: 40, width: 1.5, thickness: 0.75, material: 'pine' },
+            { id: 2, name: 'Wider Strip', length: 40, width: 4.5, thickness: 0.75, material: 'pine' }
+        ];
+
+        const result = optimizeSolidGroup(parts, {
+            allowRipping: true,
+            allow10Ft: false,
+            availableWidths: [6]
+        });
+
+        expect(result.length).toBe(1);
+        expect(result[0].nominal).toBe('1x6');
+        expect(result[0].isRipped).toBe(false);
+        expect(result[0].lanes[0].cuts.length).toBe(2);
+    });
+
+    it('forwards availableWidths through optimizeLumberPurchases to the shopping list', () => {
+        const boards = [
+            { id: 1, name: 'Rail 1', size: [70, 2.5, 0.75], lumberType: 'solid', material: 'pine', visible: true },
+            { id: 2, name: 'Rail 2', size: [70, 2.5, 0.75], lumberType: 'solid', material: 'pine', visible: true }
+        ];
+
+        const plan = optimizeLumberPurchases(boards, {
+            allow10Ft: false,
+            allowRipping: true,
+            availableWidths: [8]
+        });
+
+        const solidItems = plan.shoppingList.filter(i => i.type === 'solid');
+        expect(solidItems.length).toBe(1);
+        expect(solidItems[0].nominal).toBe('1x8');
+        expect(solidItems[0].qty).toBe(1);
+    });
 });

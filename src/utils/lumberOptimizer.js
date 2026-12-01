@@ -26,6 +26,8 @@ export const NOMINAL_WIDTHS = [
     { nominal: '12', actual: 11.25, nomVal: 12 }
 ];
 
+export const PURCHASE_WIDTH_OPTIONS = [6, 8, 10, 12];
+
 export const KERF = 0.125; // 1/8" saw kerf
 
 /**
@@ -45,11 +47,14 @@ export function getStockThickness(actualThick) {
 /**
  * Find the smallest nominal width >= actual width
  */
-export function getStockWidth(actualW, thicknessNom = '1x') {
+export function getStockWidth(actualW, thicknessNom = '1x', availableWidths = null) {
     if (thicknessNom === '4x') {
         return { nominal: '4', actual: 3.5, nomVal: 4 };
     }
-    for (const w of NOMINAL_WIDTHS) {
+    const candidates = (Array.isArray(availableWidths) && availableWidths.length > 0)
+        ? availableWidths
+        : NOMINAL_WIDTHS;
+    for (const w of candidates) {
         if (actualW <= w.actual + 0.001) {
             return w;
         }
@@ -61,9 +66,16 @@ export function getStockWidth(actualW, thicknessNom = '1x') {
 /**
  * Returns available stock widths for a given nominal thickness
  */
-export function getAvailableStockWidths(thicknessNom) {
+export function getAvailableStockWidths(thicknessNom, allowedNomWidths = null) {
     if (thicknessNom === '4x') {
         return [{ nominal: '4', actual: 3.5, nomVal: 4 }];
+    }
+    if (Array.isArray(allowedNomWidths) && allowedNomWidths.length > 0) {
+        const allowedSet = new Set(allowedNomWidths.map(Number));
+        const filtered = NOMINAL_WIDTHS.filter(w => allowedSet.has(w.nomVal));
+        if (filtered.length > 0) {
+            return filtered;
+        }
     }
     return NOMINAL_WIDTHS;
 }
@@ -208,45 +220,111 @@ export function packLinearLanes(parts, allowedLengths = [96], kerf = KERF) {
     return boards;
 }
 
+function computeBoardUsage(lanes, stockW, lengthInches, totalBoardFeet) {
+    let usedArea = 0;
+    for (const lane of lanes) {
+        for (const cut of lane.cuts) {
+            usedArea += cut.length * Math.min(cut.width, stockW.actual);
+        }
+    }
+    const totalArea = stockW.actual * lengthInches;
+    const ratio = totalArea > 0 ? Math.min(1, usedArea / totalArea) : 1;
+    return {
+        usedBoardFeet: totalBoardFeet * ratio,
+        efficiency: ratio * 100
+    };
+}
+
 /**
  * Optimizes solid lumber boards of a specific (Material + Thickness) group.
  * Compares unripped standard sizing vs smart multi-width ripping.
  *
  * @param {Array} parts - list of solid parts
- * @param {Object} options - { allow10Ft, allowRipping, kerf }
+ * @param {Object} options - { allow10Ft, allowRipping, kerf, availableWidths }
  */
 export function optimizeSolidGroup(parts, options = {}) {
-    const { allow10Ft = false, allowRipping = true, kerf = KERF } = options;
+    const { allow10Ft = false, allowRipping = true, kerf = KERF, availableWidths = null } = options;
     const allowedLengths = allow10Ft ? [96, 120] : [96];
 
     if (!parts || parts.length === 0) return [];
 
     const first = parts[0];
     const thickStock = getStockThickness(first.thickness);
-    const availableWidths = getAvailableStockWidths(thickStock.nominal);
+    const stockWidths = getAvailableStockWidths(thickStock.nominal, availableWidths);
 
-    // ── 1. Calculate Unripped Baseline ──
-    // Each part is assigned to the smallest standard nominal width that fits it
-    const partsByWidthNom = new Map();
-    for (const part of parts) {
-        const stockW = getStockWidth(part.width, thickStock.nominal);
-        const key = stockW.nominal;
-        if (!partsByWidthNom.has(key)) {
-            partsByWidthNom.set(key, { stockW, parts: [] });
+    // ── 1. Initial Boards ──
+    if (!allowRipping || thickStock.nominal === '4x') {
+        const partsByWidthNom = new Map();
+        for (const part of parts) {
+            const stockW = getStockWidth(part.width, thickStock.nominal, stockWidths);
+            const key = stockW.nominal;
+            if (!partsByWidthNom.has(key)) {
+                partsByWidthNom.set(key, { stockW, parts: [] });
+            }
+            partsByWidthNom.get(key).parts.push(part);
         }
-        partsByWidthNom.get(key).parts.push(part);
+
+        const unrippedBoards = [];
+        partsByWidthNom.forEach(({ stockW, parts: widthParts }) => {
+            const linearBoards = packLinearLanes(widthParts, allowedLengths, kerf);
+            linearBoards.forEach(lb => {
+                const bdFt = calculateBoardFeet(thickStock.nomVal, stockW.nomVal, lb.lengthInches);
+                const laneWidth = Math.max(...lb.cuts.map(c => c.width));
+                const lanes = [{
+                    width: laneWidth,
+                    cuts: lb.cuts,
+                    usedLength: lb.usedLength,
+                    wasteLength: Math.max(0, lb.lengthInches - lb.usedLength)
+                }];
+                const { usedBoardFeet, efficiency } = computeBoardUsage(lanes, stockW, lb.lengthInches, bdFt);
+
+                unrippedBoards.push({
+                    material: first.material,
+                    nominal: `${thickStock.nominal}${stockW.nominal}`,
+                    nominalThickness: thickStock.nominal,
+                    nominalWidth: stockW.nominal,
+                    actualThickness: thickStock.actual,
+                    actualWidth: stockW.actual,
+                    lengthFt: lb.lengthFt,
+                    lengthInches: lb.lengthInches,
+                    isRipped: false,
+                    lanes,
+                    totalBoardFeet: bdFt,
+                    usedBoardFeet,
+                    efficiency,
+                    ripCutsCount: 0
+                });
+            });
+        });
+        return unrippedBoards;
     }
 
-    const unrippedBoards = [];
-    partsByWidthNom.forEach(({ stockW, parts: widthParts }) => {
+    // When ripping is allowed, group by quantized actual part width so narrower parts
+    // retain their true lane width and can be ripped side-by-side onto available stock.
+    const partsByActualWidth = new Map();
+    for (const part of parts) {
+        const quantizedW = Math.round(part.width * 1000) / 1000;
+        if (!partsByActualWidth.has(quantizedW)) {
+            partsByActualWidth.set(quantizedW, []);
+        }
+        partsByActualWidth.get(quantizedW).push(part);
+    }
+
+    const currentBoards = [];
+    partsByActualWidth.forEach((widthParts, partWidth) => {
+        const stockW = getStockWidth(partWidth, thickStock.nominal, stockWidths);
         const linearBoards = packLinearLanes(widthParts, allowedLengths, kerf);
         linearBoards.forEach(lb => {
-            const nomThickVal = thickStock.nomVal;
-            const nomWidthVal = stockW.nomVal;
-            const bdFt = calculateBoardFeet(nomThickVal, nomWidthVal, lb.lengthInches);
-            const usedBdFt = calculateBoardFeet(nomThickVal, nomWidthVal, lb.usedLength);
+            const bdFt = calculateBoardFeet(thickStock.nomVal, stockW.nomVal, lb.lengthInches);
+            const lanes = [{
+                width: partWidth,
+                cuts: lb.cuts,
+                usedLength: lb.usedLength,
+                wasteLength: Math.max(0, lb.lengthInches - lb.usedLength)
+            }];
+            const { usedBoardFeet, efficiency } = computeBoardUsage(lanes, stockW, lb.lengthInches, bdFt);
 
-            unrippedBoards.push({
+            currentBoards.push({
                 material: first.material,
                 nominal: `${thickStock.nominal}${stockW.nominal}`,
                 nominalThickness: thickStock.nominal,
@@ -256,111 +334,167 @@ export function optimizeSolidGroup(parts, options = {}) {
                 lengthFt: lb.lengthFt,
                 lengthInches: lb.lengthInches,
                 isRipped: false,
-                lanes: [{
-                    width: stockW.actual,
-                    cuts: lb.cuts,
-                    usedLength: lb.usedLength,
-                    wasteLength: Math.max(0, lb.lengthInches - lb.usedLength)
-                }],
+                lanes,
                 totalBoardFeet: bdFt,
-                usedBoardFeet: usedBdFt,
-                efficiency: lb.lengthInches > 0 ? (lb.usedLength / lb.lengthInches) * 100 : 100,
+                usedBoardFeet,
+                efficiency,
                 ripCutsCount: 0
             });
         });
     });
 
-    if (!allowRipping || availableWidths.length <= 1) {
-        return unrippedBoards;
+    if (stockWidths.length === 0) {
+        return currentBoards;
     }
 
-    // ── 2. Smart Ripping Optimizer ──
-    // Primary goal: Minimize waste and board feet / cost.
-    // Secondary goal: Minimize cuts (penalize ripping so we only rip if savings > threshold).
-    // Try combining pairs/triples of unripped boards into wider stock boards.
-    let currentBoards = [...unrippedBoards];
+    // ── 2. Smart Ripping & End-to-End Merge Optimizer ──
+    const sortedAllowedLengths = [...allowedLengths].sort((a, b) => a - b);
     let improved = true;
-
-    // A small cost penalty in board-feet per rip cut so we don't rip for negligible savings (e.g. 0.25 bd ft)
-    const RIP_CUT_PENALTY_BD_FT = 0.25;
 
     while (improved) {
         improved = false;
+        let bestMerge = null;
 
-        // Try merging two separate boards i and j into a single wider board
         for (let i = 0; i < currentBoards.length; i++) {
             for (let j = i + 1; j < currentBoards.length; j++) {
                 const b1 = currentBoards[i];
                 const b2 = currentBoards[j];
 
-                // Calculate required combined width for all lanes in both boards
-                const combinedLanes = [
-                    ...b1.lanes,
-                    ...b2.lanes
-                ];
-                const totalWidthNeeded = combinedLanes.reduce((sum, l) => sum + l.width, 0) + (combinedLanes.length - 1) * kerf;
-
-                // Find smallest standard board that fits totalWidthNeeded
-                const targetStockW = availableWidths.find(w => w.actual >= totalWidthNeeded - 0.001);
-                if (!targetStockW) continue;
-
-                // Target stock length
+                // Candidate A: Side-by-side rip merge (with greedy multi-board fill)
+                const baseLanes = [...b1.lanes, ...b2.lanes];
+                const baseWidthNeeded = baseLanes.reduce((sum, l) => sum + l.width, 0) + (baseLanes.length - 1) * kerf;
+                const targetStockW = stockWidths.find(w => w.actual >= baseWidthNeeded - 0.001);
                 const targetLength = Math.max(b1.lengthInches, b2.lengthInches);
-                // Check if target length is allowed
-                if (!allowedLengths.includes(targetLength) && targetLength <= 120 && allowedLengths.includes(120)) {
-                    // allowed
-                } else if (!allowedLengths.includes(targetLength)) {
-                    continue;
+                const lengthAllowed =
+                    allowedLengths.includes(targetLength) ||
+                    (b1.lengthInches === b2.lengthInches && targetLength > Math.max(...allowedLengths));
+
+                if (targetStockW && lengthAllowed) {
+                    const memberIndices = [i, j];
+                    const combinedLanes = [...baseLanes];
+                    let usedW = baseWidthNeeded;
+
+                    const remainingCandidates = [];
+                    for (let k = 0; k < currentBoards.length; k++) {
+                        if (k === i || k === j) continue;
+                        const bk = currentBoards[k];
+                        if (bk.lengthInches <= targetLength) {
+                            const addW = bk.lanes.reduce((sum, l) => sum + l.width, 0) + bk.lanes.length * kerf;
+                            remainingCandidates.push({ k, bk, addW });
+                        }
+                    }
+                    remainingCandidates.sort((a, b) => b.addW - a.addW);
+
+                    for (const cand of remainingCandidates) {
+                        if (usedW + cand.addW <= targetStockW.actual + 0.001) {
+                            memberIndices.push(cand.k);
+                            combinedLanes.push(...cand.bk.lanes);
+                            usedW += cand.addW;
+                        }
+                    }
+
+                    const separateBdFt = memberIndices.reduce((sum, idx) => sum + currentBoards[idx].totalBoardFeet, 0);
+                    const rippedBdFt = calculateBoardFeet(thickStock.nomVal, targetStockW.nomVal, targetLength);
+                    const extraRips = combinedLanes.length - 1;
+
+                    const widthWasteInches = Math.max(0, targetStockW.actual - usedW);
+                    const widthWasteFraction = targetStockW.actual > 0 ? widthWasteInches / targetStockW.actual : 0;
+                    const widthWasteBdFt = widthWasteFraction * rippedBdFt;
+
+                    const boardEliminationBonus = 0.5 * (memberIndices.length - 1);
+                    const ripPenalty = 0.2 * extraRips;
+                    const netSavings = (separateBdFt + boardEliminationBonus) - (rippedBdFt + widthWasteBdFt + ripPenalty);
+
+                    if (rippedBdFt <= separateBdFt + 0.001 && netSavings > 0) {
+                        if (!bestMerge || netSavings > bestMerge.netSavings) {
+                            const { usedBoardFeet, efficiency } = computeBoardUsage(combinedLanes, targetStockW, targetLength, rippedBdFt);
+                            bestMerge = {
+                                netSavings,
+                                memberIndices,
+                                board: {
+                                    material: first.material,
+                                    nominal: `${thickStock.nominal}${targetStockW.nominal}`,
+                                    nominalThickness: thickStock.nominal,
+                                    nominalWidth: targetStockW.nominal,
+                                    actualThickness: thickStock.actual,
+                                    actualWidth: targetStockW.actual,
+                                    lengthFt: targetLength / 12,
+                                    lengthInches: targetLength,
+                                    isRipped: true,
+                                    lanes: combinedLanes,
+                                    totalBoardFeet: rippedBdFt,
+                                    usedBoardFeet,
+                                    efficiency,
+                                    ripCutsCount: extraRips
+                                }
+                            };
+                        }
+                    }
                 }
 
-                const separateBdFt = b1.totalBoardFeet + b2.totalBoardFeet;
-                const rippedBdFt = calculateBoardFeet(thickStock.nomVal, targetStockW.nomVal, targetLength);
-                const extraRips = (b1.ripCutsCount || 0) + (b2.ripCutsCount || 0) + 1;
+                // Candidate B: End-to-end linear merge for two single-lane boards
+                if (b1.lanes.length === 1 && b2.lanes.length === 1) {
+                    const l1 = b1.lanes[0];
+                    const l2 = b2.lanes[0];
+                    const combinedUsedLen = l1.usedLength + kerf + l2.usedLength;
+                    const endTargetLength = sortedAllowedLengths.find(len => len >= combinedUsedLen - 0.001);
 
-                // Calculate width waste
-                const widthWasteInches = Math.max(0, targetStockW.actual - totalWidthNeeded);
-                const widthWasteFraction = targetStockW.actual > 0 ? widthWasteInches / targetStockW.actual : 0;
-                const widthWasteBdFt = widthWasteFraction * rippedBdFt;
+                    if (endTargetLength !== undefined) {
+                        const combinedWidth = Math.max(l1.width, l2.width);
+                        const endStockW = getStockWidth(combinedWidth, thickStock.nominal, stockWidths);
+                        const mergedBdFt = calculateBoardFeet(thickStock.nomVal, endStockW.nomVal, endTargetLength);
+                        const separateBdFt = b1.totalBoardFeet + b2.totalBoardFeet;
+                        const netSavings = (separateBdFt + 0.5) - mergedBdFt;
 
-                // Score comparison:
-                // Primary: minimize board feet & waste (penalize width offcut waste).
-                // Secondary: minimize cuts (penalize each rip cut).
-                const boardEliminationBonus = 0.5;
-                const ripPenalty = 0.2 * extraRips;
-                const netSavings = (separateBdFt + boardEliminationBonus) - (rippedBdFt + widthWasteBdFt + ripPenalty);
-
-                if (rippedBdFt <= separateBdFt + 0.001 && netSavings > 0) {
-                    // Beneficial rip merge! Create the merged board
-                    const combinedLanes = [
-                        ...b1.lanes,
-                        ...b2.lanes
-                    ];
-
-                    const usedBdFt = b1.usedBoardFeet + b2.usedBoardFeet;
-                    const mergedBoard = {
-                        material: first.material,
-                        nominal: `${thickStock.nominal}${targetStockW.nominal}`,
-                        nominalThickness: thickStock.nominal,
-                        nominalWidth: targetStockW.nominal,
-                        actualThickness: thickStock.actual,
-                        actualWidth: targetStockW.actual,
-                        lengthFt: targetLength / 12,
-                        lengthInches: targetLength,
-                        isRipped: true,
-                        lanes: combinedLanes,
-                        totalBoardFeet: rippedBdFt,
-                        usedBoardFeet: usedBdFt,
-                        efficiency: Math.min(100, (usedBdFt / rippedBdFt) * 100),
-                        ripCutsCount: extraRips
-                    };
-
-                    currentBoards.splice(j, 1);
-                    currentBoards.splice(i, 1, mergedBoard);
-                    improved = true;
-                    break;
+                        if (mergedBdFt <= separateBdFt + 0.001 && netSavings > 0) {
+                            if (!bestMerge || netSavings > bestMerge.netSavings) {
+                                const shift = l1.usedLength + kerf;
+                                const mergedCuts = [
+                                    ...l1.cuts,
+                                    ...l2.cuts.map(c => ({ ...c, offset: c.offset + shift }))
+                                ];
+                                const mergedLanes = [{
+                                    width: combinedWidth,
+                                    cuts: mergedCuts,
+                                    usedLength: combinedUsedLen,
+                                    wasteLength: Math.max(0, endTargetLength - combinedUsedLen)
+                                }];
+                                const { usedBoardFeet, efficiency } = computeBoardUsage(mergedLanes, endStockW, endTargetLength, mergedBdFt);
+                                bestMerge = {
+                                    netSavings,
+                                    memberIndices: [i, j],
+                                    board: {
+                                        material: first.material,
+                                        nominal: `${thickStock.nominal}${endStockW.nominal}`,
+                                        nominalThickness: thickStock.nominal,
+                                        nominalWidth: endStockW.nominal,
+                                        actualThickness: thickStock.actual,
+                                        actualWidth: endStockW.actual,
+                                        lengthFt: endTargetLength / 12,
+                                        lengthInches: endTargetLength,
+                                        isRipped: false,
+                                        lanes: mergedLanes,
+                                        totalBoardFeet: mergedBdFt,
+                                        usedBoardFeet,
+                                        efficiency,
+                                        ripCutsCount: 0
+                                    }
+                                };
+                            }
+                        }
+                    }
                 }
             }
-            if (improved) break;
+        }
+
+        if (bestMerge) {
+            const sortedIndices = [...bestMerge.memberIndices].sort((a, b) => b - a);
+            const insertAt = sortedIndices[sortedIndices.length - 1];
+            for (const idx of sortedIndices) {
+                currentBoards.splice(idx, 1);
+            }
+            currentBoards.splice(insertAt, 0, bestMerge.board);
+            improved = true;
         }
     }
 
@@ -381,6 +515,7 @@ export function optimizeSolidGroup(parts, options = {}) {
  *   - prioritizeInventory: boolean
  *   - includeInvisible: boolean (default: true)
  *   - groups: Object (group hierarchy for visibility calculation)
+ *   - availableWidths: Array<number> | null (optional allowed nominal widths e.g. [6, 8, 10, 12])
  */
 export function optimizeLumberPurchases(rawBoards = [], options = {}) {
     const {
@@ -391,7 +526,8 @@ export function optimizeLumberPurchases(rawBoards = [], options = {}) {
         plywoodInventory = [],
         prioritizeInventory = true,
         includeInvisible = true,
-        groups = {}
+        groups = {},
+        availableWidths = null
     } = options;
 
     // 1. Filter out hardware and invisible boards if includeInvisible is false
@@ -480,7 +616,7 @@ export function optimizeLumberPurchases(rawBoards = [], options = {}) {
     // 5. Optimize Solid Lumber
     const purchasedSolidBoards = [];
     solidGroups.forEach(({ parts }) => {
-        const optimized = optimizeSolidGroup(parts, { allow10Ft, allowRipping, kerf });
+        const optimized = optimizeSolidGroup(parts, { allow10Ft, allowRipping, kerf, availableWidths });
         purchasedSolidBoards.push(...optimized);
     });
 

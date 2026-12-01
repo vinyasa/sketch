@@ -167,3 +167,36 @@ export const renderPartLabel = (p, idx, scale, units, isHtmlString = false) => {
         return null;
     }
 };
+
+/**
+ * Computes leftover length offcuts (per lane) and rip width offcuts for a
+ * purchased solid stock board.
+ */
+export const getSolidBoardOffcuts = (board, kerf = 0.125) => {
+    if (!board || !Array.isArray(board.lanes)) return [];
+    const offcuts = [];
+
+    board.lanes.forEach((lane, idx) => {
+        if ((lane?.wasteLength || 0) > 0.01) {
+            offcuts.push({
+                label: board.lanes.length > 1 ? `Offcut (Lane ${idx + 1})` : 'Offcut',
+                length: lane.wasteLength,
+                width: lane.width
+            });
+        }
+    });
+
+    const usedWidth =
+        board.lanes.reduce((sum, l) => sum + (l.width || 0), 0) +
+        Math.max(0, board.lanes.length - 1) * kerf;
+    const ripOffcutWidth = (board.actualWidth || 0) - usedWidth - kerf;
+    if (ripOffcutWidth > 0.01 && (board.lengthInches || 0) > 0) {
+        offcuts.push({
+            label: 'Offcut (Rip)',
+            length: board.lengthInches,
+            width: ripOffcutWidth
+        });
+    }
+
+    return offcuts;
+};
