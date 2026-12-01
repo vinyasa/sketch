@@ -6,7 +6,7 @@
  */
 
 import { normalizeMaterial, WOOD_CATALOGUE } from './materialCatalogue';
-import { packPlywoodSheets, SHEET_SIZES } from './sheetPacker';
+import { packPlywoodSheets, isPlywoodBoard, SHEET_SIZES } from './sheetPacker';
 
 // Standard softwoods nominal to actual dimensions (in inches)
 export const NOMINAL_THICKNESSES = [
@@ -538,11 +538,11 @@ export function optimizeLumberPurchases(rawBoards = [], options = {}) {
         return true;
     });
 
-    // 2. Separate Plywood vs Solid
-    const solidBoards = validBoards.filter(b => b.lumberType !== 'plywood');
+    // 2. Separate Plywood vs Solid (plywood never enters solid optimization or availableWidths)
+    const solidBoards = validBoards.filter(b => !isPlywoodBoard(b));
 
     // 3. Process Plywood through Sheet Packer
-    const packedPlywoodGroups = packPlywoodSheets(validBoards, sheetSize, plywoodInventory, prioritizeInventory);
+    const packedPlywoodGroups = packPlywoodSheets(validBoards, sheetSize, plywoodInventory, prioritizeInventory, includeInvisible);
 
     const plywoodSummary = [];
     const shoppingList = [];
@@ -551,7 +551,8 @@ export function optimizeLumberPurchases(rawBoards = [], options = {}) {
         const fullSheets = grp.sheets.filter(s => !s.isInventory);
         const scrapSheets = grp.sheets.filter(s => s.isInventory);
         const mat = normalizeMaterial(grp.material);
-        const matLabel = mat.type === 'color' ? `Paint ${mat.hex}` : (WOOD_CATALOGUE[mat.id]?.label ?? mat.id);
+        const matId = mat.type === 'wood' && typeof mat.id === 'string' && mat.id.trim().toLowerCase() === 'plywood' ? 'pine' : mat.id;
+        const matLabel = mat.type === 'color' ? `Paint ${mat.hex}` : (WOOD_CATALOGUE[matId]?.label ?? matId);
         const thickLabel = `${grp.thickness}"`;
         const sizeLabel = SHEET_SIZES[sheetSize]?.label || '4\' × 8\'';
 

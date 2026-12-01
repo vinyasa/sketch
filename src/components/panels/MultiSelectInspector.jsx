@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { computeWorldAABB, collectChildBoards } from '../../utils/sceneGraph';
 import useStore from '../../store/useStore';
 import { analyzeTouchConnection } from '../../utils/fastenerAnalyzer';
+import { isPlywoodBoard } from '../../utils/sheetPacker';
 import NumericInput from '../NumericInput';
 
 // Round to ≤4 decimal places, stripping trailing zeros
@@ -37,8 +38,8 @@ const MultiSelectInspector = () => {
     const selBoards = Array.from(selectedBoardSet).filter(b => b.shape !== 'plane');
 
     // Compute bulk states
-    const allSolid = selBoards.length > 0 && selBoards.every(b => b.lumberType === 'solid');
-    const allPlywood = selBoards.length > 0 && selBoards.every(b => b.lumberType === 'plywood');
+    const allSolid = selBoards.length > 0 && selBoards.every(b => !isPlywoodBoard(b));
+    const allPlywood = selBoards.length > 0 && selBoards.every(b => isPlywoodBoard(b));
     const allLengthGrain = selBoards.length > 0 && selBoards.every(b => b.grainDirection === 'length');
     const allWidthGrain = selBoards.length > 0 && selBoards.every(b => b.grainDirection === 'width');
 

@@ -10,6 +10,9 @@ export const matLabel = (material, board) => {
     }
     const m = normalizeMaterial(material);
     if (m.type === 'color') return `Paint ${m.hex}`;
+    if (m.type === 'wood' && typeof m.id === 'string' && m.id.trim().toLowerCase() === 'plywood') {
+        return 'Pine';
+    }
     return WOOD_CATALOGUE[m.id]?.label ?? m.id;
 };
 

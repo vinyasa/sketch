@@ -117,6 +117,7 @@ export const CutListPlywoodView = ({
                                     onChange={e => setInvMaterial(e.target.value)}
                                     style={{ width: '100%', padding: '4px 6px', background: 'var(--bg-color)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: '4px', fontSize: '0.76rem' }}
                                 >
+                                    <option value="any">Any Material</option>
                                     {Object.entries(WOOD_CATALOGUE).map(([k, cfg]) => (
                                         <option key={k} value={k}>{cfg.label}</option>
                                     ))}
@@ -220,7 +221,7 @@ export const CutListPlywoodView = ({
                                 }}>
                                     <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                                         {item.label ? `"${item.label}" - ` : ''}
-                                        {formatUnit(parseFloat(item.thickness), units)} {WOOD_CATALOGUE[item.material]?.label || item.material}
+                                        {formatUnit(parseFloat(item.thickness), units)} {item.material === 'any' ? 'Any Material' : (WOOD_CATALOGUE[item.material]?.label || item.material)}
                                     </span>
                                     <span style={{ fontFamily: 'monospace', color: 'var(--text-muted)', marginLeft: '8px' }}>
                                         {formatUnit(parseFloat(item.width), units)} × {formatUnit(parseFloat(item.height), units)}

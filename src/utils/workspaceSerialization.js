@@ -12,10 +12,27 @@ export function sanitizeBoard(board) {
       : [1, 1, 1];
   const sorted = [...size].sort((a, b) => b - a);
   const width = sorted[1] ?? 0;
-  const defaultLumberType = width > 12 ? "plywood" : "solid";
+
+  const isLegacyPlywoodMat =
+    (typeof board?.material === "string" &&
+      board.material.trim().toLowerCase() === "plywood") ||
+    (board?.material &&
+      typeof board.material === "object" &&
+      board.material.type === "wood" &&
+      typeof board.material.id === "string" &&
+      board.material.id.trim().toLowerCase() === "plywood");
+
+  const defaultLumberType = isLegacyPlywoodMat
+    ? "plywood"
+    : width > 12
+      ? "plywood"
+      : "solid";
+
+  const sanitizedMaterial = isLegacyPlywoodMat ? "pine" : board?.material;
 
   return {
     ...rest,
+    ...(sanitizedMaterial !== undefined ? { material: sanitizedMaterial } : {}),
     size,
     position:
       Array.isArray(board?.position) && board.position.length === 3
@@ -24,7 +41,9 @@ export function sanitizeBoard(board) {
     operations: Array.isArray(board?.operations) ? board.operations : [],
     shape: board?.shape || "box",
     parentId: board?.parentId || "Workspace",
-    lumberType: board?.lumberType || defaultLumberType,
+    lumberType: isLegacyPlywoodMat
+      ? "plywood"
+      : board?.lumberType || defaultLumberType,
     grainDirection: board?.grainDirection || "length",
     ...(rotation && !board?.orientation ? { orientation: rotation } : {}),
   };

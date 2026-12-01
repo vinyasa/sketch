@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSortedDims, packPlywoodSheets } from "./sheetPacker";
+import { getSortedDims, isPlywoodBoard, packPlywoodSheets } from "./sheetPacker";
 
 function makeBoard(overrides = {}) {
   return {
@@ -123,6 +123,76 @@ describe("sheetPacker", () => {
       expect(sheet.usedArea).toBe(48 * 24);
       expect(sheet.totalArea).toBe(48 * 96);
       expect(sheet.efficiency).toBeCloseTo(25);
+    });
+
+    it("uses inventory scraps smallest-area-first, omits unused scraps, and buys no full sheet when inventory suffices", () => {
+      const boards = [
+        makeBoard({ id: 1, material: "pine", size: [20, 0.75, 10] }),
+      ];
+      const inventory = [
+        { id: "big", width: 48, height: 48, thickness: 0.75, material: "pine", label: "Big Scrap" },
+        { id: "too-small", width: 8, height: 10, thickness: 0.75, material: "pine", label: "Tiny Scrap" },
+        { id: "best-fit", width: 12, height: 24, thickness: 0.75, material: "pine", label: "Best Scrap" },
+      ];
+
+      const results = packPlywoodSheets(boards, "4x8", inventory, true);
+      expect(results).toHaveLength(1);
+      expect(results[0].sheets).toHaveLength(1);
+      expect(results[0].sheets[0].isInventory).toBe(true);
+      expect(results[0].sheets[0].id).toBe("inv_best-fit");
+    });
+
+    it("rotates orientation on inventory scraps when needed to fulfill parts without buying a full sheet", () => {
+      const boards = [
+        makeBoard({ id: 1, material: "pine", grainDirection: "length", size: [30, 0.75, 18] }),
+      ];
+      // Scrap entered as 48" wide x 24" tall: preferred (w=18, h=30) exceeds height 24",
+      // rotated (w=30, h=18) fits cleanly on the 48" x 24" scrap!
+      const inventory = [
+        { id: "sideways", width: 48, height: 24, thickness: 0.75, material: "pine", label: "Sideways Scrap" },
+      ];
+
+      const results = packPlywoodSheets(boards, "4x8", inventory, true);
+      expect(results[0].sheets).toHaveLength(1);
+      expect(results[0].sheets[0].isInventory).toBe(true);
+      expect(results[0].sheets[0].placements[0].w).toBe(30);
+      expect(results[0].sheets[0].placements[0].h).toBe(18);
+    });
+
+    it("matches inventory across materials (preferring exact/any first) and never double-uses a scrap", () => {
+      const boards = [
+        makeBoard({ id: 1, material: "birch", size: [20, 0.75, 12] }),
+        makeBoard({ id: 2, material: "walnut", size: [20, 0.75, 12] }),
+      ];
+      const inventory = [
+        { id: "oak-scrap", width: 24, height: 24, thickness: 0.75, material: "white-oak", label: "Oak Scrap" },
+        { id: "any-scrap", width: 24, height: 24, thickness: 0.75, material: "any", label: "Any Scrap" },
+      ];
+
+      const results = packPlywoodSheets(boards, "4x8", inventory, true);
+      expect(results).toHaveLength(2);
+      const birchGroup = results.find((g) => g.material.id === "birch");
+      const walnutGroup = results.find((g) => g.material.id === "walnut");
+      expect(birchGroup.sheets[0].id).toBe("inv_any-scrap");
+      expect(walnutGroup.sheets[0].id).toBe("inv_oak-scrap");
+      expect(results.every((g) => g.sheets.every((s) => s.isInventory))).toBe(true);
+    });
+
+    it("treats legacy material: 'Plywood' boards as plywood and supports includeInvisible", () => {
+      const legacy = makeBoard({
+        id: 10,
+        lumberType: undefined,
+        material: "Plywood",
+        size: [24, 0.75, 12],
+        visible: false,
+      });
+
+      expect(isPlywoodBoard(legacy)).toBe(true);
+      expect(packPlywoodSheets([legacy], "4x8", [], true, false)).toEqual([]);
+
+      const included = packPlywoodSheets([legacy], "4x8", [], true, true);
+      expect(included).toHaveLength(1);
+      expect(included[0].material).toEqual({ type: "wood", id: "pine" });
     });
   });
 });

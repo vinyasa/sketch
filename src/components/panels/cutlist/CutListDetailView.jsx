@@ -1,6 +1,7 @@
 import React from 'react';
 import { th, td, tdMono, matLabel } from './cutListHelpers.jsx';
 import { formatUnit } from '../../../utils/units';
+import { isPlywoodBoard } from '../../../utils/sheetPacker';
 
 export const CutListDetailView = ({ sortedDetailBoards, units }) => {
     return (
@@ -18,7 +19,7 @@ export const CutListDetailView = ({ sortedDetailBoards, units }) => {
             <tbody>
                 {sortedDetailBoards.map(b => {
                     const dims = [...b.size].sort((a, c) => c - a);
-                    const isPly = b.lumberType === 'plywood';
+                    const isPly = isPlywoodBoard(b);
                     return (
                         <tr key={b.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                             <td style={td}>{matLabel(b.material, b)}</td>

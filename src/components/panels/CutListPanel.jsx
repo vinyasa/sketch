@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import useStore from '../../store/useStore';
-import { packPlywoodSheets } from '../../utils/sheetPacker';
+import { packPlywoodSheets, isPlywoodBoard } from '../../utils/sheetPacker';
 import { isBoardEffectivelyVisible, optimizeLumberPurchases, PURCHASE_WIDTH_OPTIONS } from '../../utils/lumberOptimizer';
 import { btnActive, btnIdle, isHardwareBoard, matLabel } from './cutlist/cutListHelpers.jsx';
 import { printSingleSheet, printAllCutSheets, printPurchaseList, printCuttingGuide } from './cutlist/cutListPrintSpooler';
@@ -117,7 +117,7 @@ const CutListPanel = () => {
     const [invWidth, setInvWidth] = useState('');
     const [invHeight, setInvHeight] = useState('');
     const [invThickness, setInvThickness] = useState('0.75');
-    const [invMaterial, setInvMaterial] = useState('pine');
+    const [invMaterial, setInvMaterial] = useState('any');
     const [invLabel, setInvLabel] = useState('');
 
     useEffect(() => {
@@ -209,7 +209,7 @@ const CutListPanel = () => {
                     material: upperBoard.material,
                     size: [upperBoard.size[0], fullHeight, upperBoard.size[2]],
                     parentId: upperBoard.parentId,
-                    lumberType: upperBoard.lumberType || 'solid',
+                    lumberType: isPlywoodBoard(upperBoard) ? 'plywood' : (upperBoard.lumberType || 'solid'),
                     grainDirection: upperBoard.grainDirection || 'length'
                 });
             } else {
@@ -230,8 +230,8 @@ const CutListPanel = () => {
     const sortedDetailBoards = useMemo(() => {
         return [...visibleBoards].sort((a, b) => {
             // 1. Sort by Type (Plywood vs Solid)
-            const typeA = a.lumberType === 'plywood' ? 'Plywood' : 'Solid';
-            const typeB = b.lumberType === 'plywood' ? 'Plywood' : 'Solid';
+            const typeA = isPlywoodBoard(a) ? 'Plywood' : 'Solid';
+            const typeB = isPlywoodBoard(b) ? 'Plywood' : 'Solid';
             const cmpType = typeA.localeCompare(typeB);
             if (cmpType !== 0) return cmpType;
 
@@ -242,7 +242,7 @@ const CutListPanel = () => {
                 return thickA - thickB;
             }
 
-            // 3. Sort by Lumber (material label)
+            // 3. Sort by Material label
             const labelA = matLabel(a.material, a);
             const labelB = matLabel(b.material, b);
             return labelA.localeCompare(labelB);
@@ -255,7 +255,7 @@ const CutListPanel = () => {
         visibleBoards.forEach(b => {
             const label = matLabel(b.material, b);
             const dims = [...b.size].sort((a, c) => c - a);
-            const type = b.lumberType === 'plywood' ? 'Plywood' : 'Solid';
+            const type = isPlywoodBoard(b) ? 'Plywood' : 'Solid';
             const key = `${label}|||${type}|||${dims.join('|')}`;
             if (!map.has(key)) {
                 map.set(key, { label, type, dims, count: 0, names: [] });
@@ -279,7 +279,7 @@ const CutListPanel = () => {
 
     // ── Plywood Sheet Packing Layouts ────────────────────────────────────────
     const packedGroups = useMemo(() => {
-        return packPlywoodSheets(visibleBoards, sheetSize, plywoodInventory || [], prioritizeInventory);
+        return packPlywoodSheets(visibleBoards, sheetSize, plywoodInventory || [], prioritizeInventory, true);
     }, [visibleBoards, sheetSize, plywoodInventory, prioritizeInventory]);
 
     // ── Lumber Purchase Optimization ─────────────────────────────────────────

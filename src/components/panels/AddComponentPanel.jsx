@@ -26,7 +26,7 @@ const SHAPES = [
     },
 ];
 
-const spawnBoard = (name, size) => {
+const spawnBoard = (name, size, lumberTypeOverride = null) => {
     const state = useStore.getState();
     const { boards, groups, selectedItemIds, pushHistory, setBoards, defaultMaterial, setSelectedItemIds } = state;
     
@@ -36,7 +36,7 @@ const spawnBoard = (name, size) => {
 
     pushHistory();
     const sortedSizes = [...size].sort((a, b) => b - a);
-    const defaultLumberType = (sortedSizes[1] ?? 0) > 12 ? 'plywood' : 'solid';
+    const defaultLumberType = lumberTypeOverride || ((sortedSizes[1] ?? 0) > 12 ? 'plywood' : 'solid');
     const newBoard = {
         id: Date.now(),
         name,
@@ -227,7 +227,7 @@ const PlywoodCard = ({ expanded, onToggle }) => {
                         : "3/4\"";
         const name = `${thickName} Plywood`;
 
-        spawnBoard(name, size);
+        spawnBoard(name, size, 'plywood');
     };
 
     return (

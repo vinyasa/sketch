@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import * as THREE from 'three';
 import { normalizeMaterial, getMaterialDisplayColor, WOOD_CATALOGUE } from '../../utils/materialCatalogue';
+import { isPlywoodBoard } from '../../utils/sheetPacker';
 import useStore from '../../store/useStore';
 import ParametricControls from './ParametricControls';
 import NumericInput from '../NumericInput';
@@ -765,10 +766,12 @@ const SingleBoardInspector = ({ selectedBoard }) => {
             {/* ── Material & Lumber Classification ── */}
             {(() => {
                 const mat = normalizeMaterial(selectedBoard.material);
-                const swatchColor = getMaterialDisplayColor(selectedBoard.material);
+                const matId = mat.type === 'wood' && typeof mat.id === 'string' && mat.id.trim().toLowerCase() === 'plywood' ? 'pine' : mat.id;
+                const swatchColor = getMaterialDisplayColor(mat.type === 'wood' ? { type: 'wood', id: matId } : selectedBoard.material);
                 const label = mat.type === 'color'
                     ? 'Paint'
-                    : (WOOD_CATALOGUE[mat.id]?.label ?? mat.id);
+                    : (WOOD_CATALOGUE[matId]?.label ?? matId);
+                const isPly = isPlywoodBoard(selectedBoard);
                 return (
                     <div className="inspector-card">
                         <h4>Material & Lumber</h4>
@@ -795,9 +798,9 @@ const SingleBoardInspector = ({ selectedBoard }) => {
                                     className="nav-btn"
                                     style={{
                                         flex: 1, padding: '4px 0', fontSize: '0.72rem', borderRadius: '4px', border: 'none', cursor: 'pointer',
-                                        background: selectedBoard.lumberType === 'solid' ? 'var(--accent-color)' : 'transparent',
-                                        color: selectedBoard.lumberType === 'solid' ? 'white' : 'var(--text-muted)',
-                                        fontWeight: selectedBoard.lumberType === 'solid' ? 'bold' : 'normal',
+                                        background: !isPly ? 'var(--accent-color)' : 'transparent',
+                                        color: !isPly ? 'white' : 'var(--text-muted)',
+                                        fontWeight: !isPly ? 'bold' : 'normal',
                                     }}
                                     onClick={() => updateSelectedBoards('lumberType', 'solid')}
                                 >
@@ -807,9 +810,9 @@ const SingleBoardInspector = ({ selectedBoard }) => {
                                     className="nav-btn"
                                     style={{
                                         flex: 1, padding: '4px 0', fontSize: '0.72rem', borderRadius: '4px', border: 'none', cursor: 'pointer',
-                                        background: selectedBoard.lumberType === 'plywood' ? 'var(--accent-color)' : 'transparent',
-                                        color: selectedBoard.lumberType === 'plywood' ? 'white' : 'var(--text-muted)',
-                                        fontWeight: selectedBoard.lumberType === 'plywood' ? 'bold' : 'normal',
+                                        background: isPly ? 'var(--accent-color)' : 'transparent',
+                                        color: isPly ? 'white' : 'var(--text-muted)',
+                                        fontWeight: isPly ? 'bold' : 'normal',
                                     }}
                                     onClick={() => updateSelectedBoards('lumberType', 'plywood')}
                                 >

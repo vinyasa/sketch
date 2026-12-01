@@ -18,6 +18,7 @@ export const CutListPurchaseView = ({
 }) => {
     const actualWidthByNom = Object.fromEntries(NOMINAL_WIDTHS.map(w => [w.nomVal, w.actual]));
     const hasSolidBoards = (lumberPlan?.purchasedSolidBoards?.length || 0) > 0;
+    const inventoryUsedGroups = (lumberPlan?.plywoodSummary || []).filter(g => g.scrapSheetCount > 0);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -216,8 +217,16 @@ export const CutListPurchaseView = ({
                     <tbody>
                         {lumberPlan.shoppingList.length === 0 ? (
                             <tr>
-                                <td colSpan={5} style={{ ...td, textAlign: 'center', color: 'var(--text-muted)', padding: '24px' }}>
-                                    No boards to purchase.
+                                <td colSpan={5} style={{
+                                    ...td,
+                                    textAlign: 'center',
+                                    color: inventoryUsedGroups.length > 0 ? '#34c759' : 'var(--text-muted)',
+                                    fontWeight: inventoryUsedGroups.length > 0 ? 600 : 'normal',
+                                    padding: '24px'
+                                }}>
+                                    {inventoryUsedGroups.length > 0
+                                        ? '✓ All plywood pieces fulfilled from Scrap Inventory — no new sheets to purchase.'
+                                        : 'No boards to purchase.'}
                                 </td>
                             </tr>
                         ) : (
@@ -239,6 +248,28 @@ export const CutListPurchaseView = ({
                         )}
                     </tbody>
                 </table>
+
+                {inventoryUsedGroups.length > 0 && (
+                    <div style={{
+                        padding: '8px 14px',
+                        borderTop: '1px solid var(--border-color)',
+                        background: 'rgba(52, 199, 89, 0.06)',
+                        fontSize: '0.74rem',
+                        color: 'var(--text-muted)',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '10px',
+                        alignItems: 'center'
+                    }}>
+                        <span style={{ color: '#34c759', fontWeight: 700 }}>🎒 From Scrap Inventory:</span>
+                        {inventoryUsedGroups.map((g, idx) => (
+                            <span key={idx} style={{ color: 'var(--text-main)' }}>
+                                {g.scrapSheetCount}× {g.thicknessLabel} {g.materialLabel} plywood piece{g.scrapSheetCount !== 1 ? 's' : ''}
+                                {g.fullSheetCount === 0 ? ' (covered by inventory)' : ''}
+                            </span>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {/* Detailed Stock Board Breakdown */}

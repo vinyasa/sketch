@@ -237,4 +237,42 @@ describe('lumberOptimizer', () => {
         expect(solidItems[0].nominal).toBe('1x8');
         expect(solidItems[0].qty).toBe(1);
     });
+
+    it('excludes all plywood pieces (even narrow or legacy material: Plywood) from solid stock & availableWidths', () => {
+        const boards = [
+            { id: 1, name: 'Narrow Ply Strip', size: [48, 4, 0.75], lumberType: 'plywood', material: 'walnut', visible: true },
+            { id: 2, name: 'Legacy Ply Box Side', size: [20, 10, 0.5], material: 'Plywood', visible: true },
+        ];
+
+        const plan = optimizeLumberPurchases(boards, {
+            availableWidths: [6, 12],
+            allowRipping: true,
+        });
+
+        expect(plan.purchasedSolidBoards).toEqual([]);
+        expect(plan.metrics.totalSolidBoards).toBe(0);
+        expect(plan.shoppingList.filter(i => i.type === 'solid')).toEqual([]);
+        expect(plan.shoppingList.filter(i => i.type === 'plywood')).toHaveLength(2);
+    });
+
+    it('does not list a full-sheet purchase when plywood inventory completes the job', () => {
+        const boards = [
+            { id: 1, name: 'Box Bottom', size: [18, 12, 0.5], lumberType: 'plywood', material: 'birch', visible: true },
+            { id: 2, name: 'Box Top', size: [18, 12, 0.5], lumberType: 'plywood', material: 'birch', visible: true },
+        ];
+        const inventory = [
+            { id: 'scrap-1', width: 20, height: 20, thickness: 0.5, material: 'birch' },
+            { id: 'scrap-2', width: 20, height: 20, thickness: 0.5, material: 'any' },
+        ];
+
+        const plan = optimizeLumberPurchases(boards, {
+            plywoodInventory: inventory,
+            prioritizeInventory: true,
+        });
+
+        expect(plan.shoppingList).toEqual([]);
+        expect(plan.plywoodSummary).toHaveLength(1);
+        expect(plan.plywoodSummary[0].scrapSheetCount).toBe(2);
+        expect(plan.plywoodSummary[0].fullSheetCount).toBe(0);
+    });
 });
