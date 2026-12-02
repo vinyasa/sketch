@@ -244,8 +244,9 @@ export const applyAssemblyProfileHelper = (selectedBoards, faceDirection, profil
           type: 'edge-profile',
           profile: profileType,
           edge: edge.edgeCode,
-          radius: profileParams.radius || 0.25,
-          width: profileParams.width || 0.25,
+          radius: profileParams.radius ?? 0.25,
+          width: profileParams.width ?? 0.25,
+          depth: profileParams.depth ?? 0.375,
           source: 'assembly-profile',
           meta: {
             faceDirection,

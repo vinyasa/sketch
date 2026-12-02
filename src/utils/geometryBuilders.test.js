@@ -4,6 +4,7 @@ import {
   buildDadoTool,
   buildBlindHoleTool,
   buildSubtractCutterGeometry,
+  buildEdgeProfileTool,
 } from './geometryBuilders';
 
 describe('geometryBuilders coplanar overshoot', () => {
@@ -65,6 +66,26 @@ describe('geometryBuilders coplanar overshoot', () => {
     geo.computeBoundingBox();
 
     expect(geo.boundingBox.min.y).toBeCloseTo(1, 6);
+  });
+
+  it('builds a rabbet edge-profile cutter with exact interior depth/width and outer overshoot', () => {
+    const size = [20, 0.75, 10];
+    const geo = buildEdgeProfileTool(size, {
+      profile: 'rabbet',
+      edge: 'y+z+',
+      width: 0.75,
+      depth: 0.375,
+    });
+    geo.computeBoundingBox();
+
+    // Target face is y+ (y = +0.375); depth 0.375 cuts down to y = 0.0, overshoots outer y+ to 0.385
+    expect(geo.boundingBox.min.y).toBeCloseTo(0, 6);
+    expect(geo.boundingBox.max.y).toBeCloseTo(0.385, 6);
+    // Adjacent edge is z+ (z = +5.0); width 0.75 cuts inward to z = 4.25, overshoots outer z+ to 5.01
+    expect(geo.boundingBox.min.z).toBeCloseTo(4.25, 6);
+    expect(geo.boundingBox.max.z).toBeCloseTo(5.01, 6);
+    // Run axis (x) overshoots board length by +2"
+    expect(geo.boundingBox.max.x - geo.boundingBox.min.x).toBeCloseTo(22, 6);
   });
 });
 

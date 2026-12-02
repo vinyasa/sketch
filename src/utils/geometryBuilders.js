@@ -482,7 +482,7 @@ export const buildMiterTool = (size, op) => {
 };
 
 export const buildEdgeProfileTool = (size, op) => {
-  const { profile = 'roundover', edge = 'y+z+', radius = 0.25, width = 0.25 } = op;
+  const { profile = 'roundover', edge = 'y+z+', radius = 0.25, width = 0.25, depth = 0.375 } = op;
   const match = edge.match(/^([xyz])([+-])([xyz])([+-])$/);
   if (!match) return new THREE.BoxGeometry(0.01, 0.01, 0.01);
   
@@ -511,29 +511,46 @@ export const buildEdgeProfileTool = (size, op) => {
   const hw1 = size[p1Idx] / 2;
   const hw2 = size[p2Idx] / 2;
   const L = size[runIdx];
-  const R = profile === 'roundover' ? Math.max(0.01, radius) : Math.max(0.01, width);
   
   const shape = new THREE.Shape();
-  const Cx = s1 * hw1;
-  const Cy = s2_adj * hw2;
-  const Ax = s1 * (hw1 - R);
-  const Ay = s2_adj * hw2;
-  const Bx = s1 * hw1;
-  const By = s2_adj * (hw2 - R);
-  
-  shape.moveTo(Ax, Ay);
-  shape.lineTo(Cx, Cy);
-  shape.lineTo(Bx, By);
-  
-  if (profile === 'roundover') {
-    const Ox = s1 * (hw1 - R);
-    const Oy = s2_adj * (hw2 - R);
-    const startAngle = Math.atan2(By - Oy, Bx - Ox);
-    const endAngle = Math.atan2(Ay - Oy, Ax - Ox);
-    const clockwise = (s1 * s2_adj) < 0;
-    shape.absarc(Ox, Oy, R, startAngle, endAngle, clockwise);
+
+  if (profile === 'rabbet') {
+    const EPS = 0.01;
+    const D = Math.max(0.01, depth);
+    const W = Math.max(0.01, width);
+    const outerX = s1 * (hw1 + EPS);
+    const innerX = s1 * (hw1 - D);
+    const outerY = s2_adj * (hw2 + EPS);
+    const innerY = s2_adj * (hw2 - W);
+
+    shape.moveTo(innerX, outerY);
+    shape.lineTo(outerX, outerY);
+    shape.lineTo(outerX, innerY);
+    shape.lineTo(innerX, innerY);
+    shape.closePath();
   } else {
-    shape.lineTo(Ax, Ay);
+    const R = profile === 'roundover' ? Math.max(0.01, radius) : Math.max(0.01, width);
+    const Cx = s1 * hw1;
+    const Cy = s2_adj * hw2;
+    const Ax = s1 * (hw1 - R);
+    const Ay = s2_adj * hw2;
+    const Bx = s1 * hw1;
+    const By = s2_adj * (hw2 - R);
+    
+    shape.moveTo(Ax, Ay);
+    shape.lineTo(Cx, Cy);
+    shape.lineTo(Bx, By);
+    
+    if (profile === 'roundover') {
+      const Ox = s1 * (hw1 - R);
+      const Oy = s2_adj * (hw2 - R);
+      const startAngle = Math.atan2(By - Oy, Bx - Ox);
+      const endAngle = Math.atan2(Ay - Oy, Ax - Ox);
+      const clockwise = (s1 * s2_adj) < 0;
+      shape.absarc(Ox, Oy, R, startAngle, endAngle, clockwise);
+    } else {
+      shape.lineTo(Ax, Ay);
+    }
   }
   
   const geom = new THREE.ExtrudeGeometry(shape, { depth: L + 2, bevelEnabled: false, curveSegments: 16 });

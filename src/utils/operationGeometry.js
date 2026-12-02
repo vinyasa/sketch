@@ -876,3 +876,41 @@ export function filterOperationsForPiece(
 
   return operation;
 }
+
+const EDGE_JOINT_FACE_AXES = {
+  top: [0, 2],
+  bottom: [0, 2],
+  front: [0, 1],
+  back: [0, 1],
+  right: [1, 2],
+  left: [1, 2],
+};
+
+const EDGE_JOINT_AXIS_IDX = {
+  x: 0,
+  y: 1,
+  z: 2,
+};
+
+/**
+ * Keeps existing edge-joint dado operations anchored in world space when a
+ * board's center shifts along `axis` (0 = X, 1 = Y, 2 = Z) by `centerShift`.
+ */
+export function shiftEdgeJointDadoOffsets(operations, axis, centerShift) {
+  if (!Array.isArray(operations) || !centerShift) {
+    return operations || [];
+  }
+  return operations.map((op) => {
+    if (op.source !== "edge-joint" || op.type !== "dado") return op;
+    const faceAxes = EDGE_JOINT_FACE_AXES[op.face];
+    if (!faceAxes) return op;
+    const dirIdx = EDGE_JOINT_AXIS_IDX[op.direction];
+    if (dirIdx === undefined) return op;
+    const widthAxis = faceAxes[0] === dirIdx ? faceAxes[1] : faceAxes[0];
+    if (widthAxis !== axis) return op;
+    return {
+      ...op,
+      offset: op.offset - centerShift,
+    };
+  });
+}

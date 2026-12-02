@@ -453,7 +453,8 @@ const useStore = create((set, get) => ({
     ripY: 0.0,
     angle: 0.0,
     kerf: 0.125,
-    kerfSide: 'left' // 'left', 'right', or 'centered'
+    kerfSide: 'left', // 'left', 'right', or 'centered'
+    cutAxis: 'x', // 'x' (slice across X, cut along Z) or 'z' (slice across Z, cut along X)
   },
   setRipCutParams: (updater) =>
     set((state) => ({

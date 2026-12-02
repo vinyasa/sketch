@@ -136,5 +136,47 @@ describe('ripCutBoard', () => {
     expect(state.boards.some(b => b.name.includes('Plank A (Rip Left)'))).toBe(true);
     expect(state.boards.some(b => b.name.includes('Plank A (Rip Right)'))).toBe(true);
   });
+
+  it('performs cut along X (slicing across Z) when cutAxis is z', () => {
+    const { slice, getStoreState } = createMockStore([
+      {
+        id: 'board-z',
+        name: 'Long Plank',
+        size: [24, 1, 8], // Length along X=24, Thickness=1, Width along Z=8
+        position: [0, 0, 0],
+        orientation: [0, 0, 0],
+        operations: []
+      }
+    ]);
+
+    // Cut across Z at Z=3 inches (distance from Z- edge), bevel=0, kerf=0.125, alignment='left', cutAxis='z'
+    slice.ripCutBoard(['board-z'], 3, 0.5, 0, 0.125, 'left', 'z');
+
+    const state = getStoreState();
+    expect(state.ripCutActive).toBe(false);
+    expect(state.boards.length).toBe(2);
+
+    const leftPart = state.boards.find(b => b.name.includes('Left'));
+    const rightPart = state.boards.find(b => b.name.includes('Right'));
+
+    expect(leftPart).toBeDefined();
+    expect(rightPart).toBeDefined();
+    expect(leftPart.operations[0].type).toBe('subtract');
+    expect(rightPart.operations[0].type).toBe('subtract');
+
+    // Out-of-bounds along Z should not split
+    const { slice: slice2, getStoreState: getState2 } = createMockStore([
+      {
+        id: 'board-z2',
+        name: 'Long Plank 2',
+        size: [24, 1, 8],
+        position: [0, 0, 0],
+        orientation: [0, 0, 0],
+        operations: []
+      }
+    ]);
+    slice2.ripCutBoard(['board-z2'], 12, 0.5, 0, 0.125, 'left', 'z');
+    expect(getState2().boards.length).toBe(1);
+  });
 });
 

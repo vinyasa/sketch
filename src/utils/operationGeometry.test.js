@@ -9,7 +9,9 @@ import {
   getSubtractionIntersectionBounds,
   getSubtractionSplitPlan,
   redistributeSplitConstraints,
+  shiftEdgeJointDadoOffsets,
 } from "./operationGeometry";
+import { createOperationSlice } from "../store/slices/operationSlice";
 
 function makeBoard(overrides = {}) {
   return {
@@ -374,5 +376,75 @@ describe("operationGeometry", () => {
         offset: [8, 5, 0],
       },
     });
+  });
+
+  it("shifts only edge-joint dados whose width axis matches the board center shift", () => {
+    const ops = [
+      { id: 1, type: "dado", source: "edge-joint", face: "bottom", direction: "z", offset: 9.625 },
+      { id: 2, type: "dado", source: "edge-joint", face: "bottom", direction: "x", offset: 4.0 },
+      { id: 3, type: "dado", source: "manual", face: "bottom", direction: "z", offset: 2.0 },
+    ];
+
+    const shifted = shiftEdgeJointDadoOffsets(ops, 0, 0.1875);
+
+    expect(shifted[0].offset).toBeCloseTo(9.4375, 6);
+    expect(shifted[1].offset).toBeCloseTo(4.0, 6);
+    expect(shifted[2].offset).toBeCloseTo(2.0, 6);
+  });
+
+  it("keeps the opposite end single-rabbet anchored when flipping one side of a board", () => {
+    let state = {
+      boards: [
+        { id: 1, name: "Left", size: [0.75, 12, 10], position: [0.375, 6, 0], operations: [], edgeJoints: [] },
+        { id: 2, name: "Right", size: [0.75, 12, 10], position: [19.625, 6, 0], operations: [], edgeJoints: [] },
+        { id: 3, name: "Top", size: [18.5, 0.75, 10], position: [10, 11.625, 0], operations: [], edgeJoints: [] },
+      ],
+      pushHistory: () => {},
+      showToast: () => {},
+      setConfirmDialog: () => {},
+      setBoards: (updater) => {
+        state.boards = typeof updater === "function" ? updater(state.boards) : updater;
+      },
+    };
+    const slice = createOperationSlice(
+      (patch) => {
+        state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+      },
+      () => ({ ...state, ...slice }),
+    );
+
+    // 1. Apply single-rabbet on both sides: Left over Top, Right over Top
+    slice.applyEdgeJoint(1, 3, "single-rabbet", true, true, true, true);
+    slice.applyEdgeJoint(2, 3, "single-rabbet", true, true, true, true);
+
+    // 2. Flip Left side (now Top over Left)
+    slice.removeEdgeJoint(1, 3, true, true);
+    slice.applyEdgeJoint(3, 1, "single-rabbet", true, true, true, true);
+
+    // 3. Flip Right side (now Top over Right)
+    slice.removeEdgeJoint(2, 3, true, true);
+    slice.applyEdgeJoint(3, 2, "single-rabbet", true, true, true, true);
+
+    const topAfterBothFlips = state.boards.find((b) => b.id === 3);
+    const leftDado = topAfterBothFlips.operations.find((op) => op.partnerId === "1");
+    const rightDado = topAfterBothFlips.operations.find((op) => op.partnerId === "2");
+
+    // Left rabbet center must remain aligned with Left board center (X = 0.375)
+    expect(topAfterBothFlips.position[0] + leftDado.offset).toBeCloseTo(0.375, 5);
+    // Right rabbet center must align with Right board center (X = 19.625)
+    expect(topAfterBothFlips.position[0] + rightDado.offset).toBeCloseTo(19.625, 5);
+
+    // 4. Flip Left twice more (Left over Top -> Top over Left) — neither end should drift
+    slice.removeEdgeJoint(3, 1, true, true);
+    slice.applyEdgeJoint(1, 3, "single-rabbet", true, true, true, true);
+    slice.removeEdgeJoint(1, 3, true, true);
+    slice.applyEdgeJoint(3, 1, "single-rabbet", true, true, true, true);
+
+    const topFinal = state.boards.find((b) => b.id === 3);
+    const leftDadoFinal = topFinal.operations.find((op) => op.partnerId === "1");
+    const rightDadoFinal = topFinal.operations.find((op) => op.partnerId === "2");
+
+    expect(topFinal.position[0] + leftDadoFinal.offset).toBeCloseTo(0.375, 5);
+    expect(topFinal.position[0] + rightDadoFinal.offset).toBeCloseTo(19.625, 5);
   });
 });
